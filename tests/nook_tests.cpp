@@ -6,6 +6,7 @@
 #include <QtTest>
 
 #include "artwork.h"
+#include "dolphinpad.h"
 #include "gamepad.h"
 #include "launcher.h"
 #include "library.h"
@@ -122,6 +123,15 @@ private slots:
         QCOMPARE(library.launchPathFor(epic, 1), epicTwo);
         QCOMPARE(library.launchPathFor(epic), epic);
 
+        // PPSSPP can't read a playlist either, so a PSP disc goes as itself.
+        QDir(games.path()).mkpath("roms/psp");
+        const QString umd = games.filePath("roms/psp/Tale (Disc 1).iso");
+        const QString umdTwo = games.filePath("roms/psp/Tale (Disc 2).iso");
+        write(umd, "x");
+        write(umdTwo, "x");
+        library.rescan();
+        QCOMPARE(library.launchPathFor(umd, 1), umdTwo);
+
         // The disc you chose is the one you come back to.
         library.markPlayed(epic, 1);
         QCOMPARE(library.launchPathFor(epic), epicTwo);
@@ -169,6 +179,15 @@ private slots:
         QTemporaryDir games, state;
         QDir(games.path()).mkpath("roms/snes");
         QDir(games.path()).mkpath("roms/ps2");
+        QDir(games.path()).mkpath("roms/gc");
+        QDir(games.path()).mkpath("roms/wii");
+        QDir(games.path()).mkpath("roms/nes");
+        // A Wii file in the GameCube folder isn't a GameCube game.
+        write(games.filePath("roms/gc/Stray.wbfs"), "x");
+        // Disk sides of one Famicom Disk System game aren't discs to group.
+        write(games.filePath("roms/nes/Quest (Disk 1 Side A).fds"), "x");
+        write(games.filePath("roms/nes/Quest (Disk 2 Side B).fds"), "x");
+        write(games.filePath("roms/wii/Party.wbfs"), "x");
         const QString apple = games.filePath("roms/snes/Apple.sfc");
         write(apple, "x");
         write(games.filePath("roms/snes/Zebra.sfc"), "x");
@@ -177,10 +196,19 @@ private slots:
         const QString statePath = state.filePath("state.ini");
         {
             Library library(games.path(), statePath);
-            QCOMPARE(library.total(), 3);
+            QCOMPARE(library.total(), 6);
+            library.setShelf("gc");
+            QCOMPARE(library.rowCount(), 0);
+            library.setShelf("wii");
+            QCOMPARE(library.rowCount(), 1);
+            library.setShelf("nes");
+            QCOMPARE(library.rowCount(), 2);
+            QCOMPARE(library.gameAt(0)["discs"].toInt(), 1);
             library.setShelf("ps2");
             QCOMPARE(library.rowCount(), 1);
             QCOMPARE(library.gameAt(0)["title"].toString(), QString("Mango"));
+            library.setShelf("family:playstation");
+            QCOMPARE(library.rowCount(), 1);
             library.setShelf("");
             QCOMPARE(library.gameAt(0)["title"].toString(), QString("Apple"));
             library.markPlayed(games.filePath("roms/snes/Zebra.sfc"));
@@ -193,11 +221,90 @@ private slots:
     void shelvesWrapAround()
     {
         QTemporaryDir games, state;
+        {
+            // Nothing anywhere: every step stays on All.
+            Library empty(games.path(), state.filePath("e.ini"));
+            empty.stepFamily(1);
+            QCOMPARE(empty.shelf(), QString());
+            empty.stepSystem(1);
+            QCOMPARE(empty.shelf(), QString());
+            QCOMPARE(empty.shelves().size(), 1);
+        }
+
+        for (const char *folder : {"roms/snes", "roms/n64", "roms/ps2"})
+            QDir(games.path()).mkpath(folder);
+        write(games.filePath("roms/snes/A.sfc"), "x");
+        const QString kart = games.filePath("roms/n64/B.z64");
+        write(kart, "x");
+        write(games.filePath("roms/ps2/C.iso"), "x");
         Library library(games.path(), state.filePath("s.ini"));
-        library.stepShelf(-1);
-        QCOMPARE(library.shelf(), QString("ps2"));
-        library.stepShelf(1);
+
+        // The shoulders: All, then only the families with games, around again.
+        QCOMPARE(library.shelves().size(), 3);
+        library.stepFamily(1);
+        QCOMPARE(library.shelf(), QString("family:nintendo"));
+        QCOMPARE(library.rowCount(), 2);
+        library.stepFamily(1);
+        QCOMPARE(library.shelf(), QString("family:playstation"));
+        library.stepFamily(1);
         QCOMPARE(library.shelf(), QString());
+        library.stepFamily(-1);
+        QCOMPARE(library.shelf(), QString("family:playstation"));
+
+        // Up and down stay in a family, and skip systems with nothing on them.
+        library.stepSystem(1);
+        QCOMPARE(library.shelf(), QString("family:playstation"));
+        QVERIFY(library.systemShelves().isEmpty());
+        library.setShelf("family:nintendo");
+        QCOMPARE(library.systemShelves().size(), 3);
+        library.stepSystem(1);
+        QCOMPARE(library.shelf(), QString("snes"));
+        library.stepSystem(1);
+        QCOMPARE(library.shelf(), QString("n64"));
+        library.stepSystem(1);
+        QCOMPARE(library.shelf(), QString("family:nintendo"));
+        library.stepSystem(-1);
+        QCOMPARE(library.shelf(), QString("n64"));
+        // From a system, the shoulders go on to the next family.
+        library.stepFamily(1);
+        QCOMPARE(library.shelf(), QString("family:playstation"));
+        library.setShelf("");
+        library.stepSystem(1);
+        QCOMPARE(library.shelf(), QString());
+
+        // Its last game gone, a shelf falls back to its family.
+        library.setShelf("n64");
+        QFile::remove(kart);
+        library.rescan();
+        QCOMPARE(library.shelf(), QString("family:nintendo"));
+        QVERIFY(library.systemShelves().isEmpty());
+
+        // Opened empty on purpose, it stays, and still has its tab.
+        library.setShelf("gba");
+        library.rescan();
+        QCOMPARE(library.shelf(), QString("gba"));
+        QCOMPARE(library.rowCount(), 0);
+        bool listed = false;
+        for (const auto &tab : library.shelves())
+            listed |= tab.toMap()["id"] == "family:handheld";
+        QVERIFY(listed);
+    }
+
+    void everySystemHasALookAndAHome()
+    {
+        QTemporaryDir games, state;
+        Library library(games.path(), state.filePath("s.ini"));
+        QCOMPARE(Library::systems().size(), 12);
+        for (const auto &system : Library::systems()) {
+            QVERIFY2(!library.look(system.id)["form"].toString().isEmpty(), qPrintable(system.id));
+            QVERIFY2(!system.thumbnailSystem.isEmpty(), qPrintable(system.id));
+            QVERIFY2(!library.familyOf(system.id).isEmpty(), qPrintable(system.id));
+            QVERIFY2(QFile::exists(QStringLiteral(NOOK_SOURCE "/consoles/%1.svg").arg(system.id)), qPrintable(system.id));
+        }
+        QCOMPARE(library.lineup("").size(), 12);
+        QCOMPARE(library.lineup("handheld").size(), 4);
+        QCOMPARE(Library::systemById("wii")->thumbnailSystem, QString("Nintendo - Wii"));
+        QCOMPARE(Library::systemById("psp")->thumbnailSystem, QString("Sony - PlayStation Portable"));
     }
 
     void launchCommandsPickTheRightEmulator()
@@ -206,10 +313,13 @@ private slots:
         QDir(root.path()).mkpath("cores");
         QDir(root.path()).mkpath("bios/ps2");
         QDir(root.path()).mkpath("bios/dolphin-emu/Sys");
-        for (const char *core : {"snes9x", "mednafen_psx_hw", "dolphin"})
+        for (const char *core : {"snes9x", "mednafen_psx_hw", "dolphin", "mesen", "parallel_n64", "gambatte", "mgba",
+                                 "melonds", "ppsspp"})
             write(root.filePath(QStringLiteral("cores/%1_libretro.so").arg(QLatin1String(core))), "x");
         write(root.filePath("bios/scph5501.bin"), "x");
         write(root.filePath("bios/ps2/bios.bin"), QByteArray(4 * 1024 * 1024, 'x'));
+        QDir(root.path()).mkpath("bios/PPSSPP");
+        write(root.filePath("bios/PPSSPP/ppge_atlas.zim"), "x");
         const QString game = root.filePath("-odd game.iso");
         write(game, "x");
 
@@ -231,6 +341,47 @@ private slots:
 
         QVERIFY(Launcher::plan("ps1", game, paths).problem.isEmpty());
         QVERIFY(Launcher::plan("gc", game, paths).problem.isEmpty());
+
+        const QList<QPair<QString, QString>> cores{{"nes", "mesen"},     {"n64", "parallel_n64"}, {"gb", "gambatte"},
+                                                   {"gbc", "gambatte"},  {"gba", "mgba"},             {"nds", "melonds"},
+                                                   {"psp", "ppsspp"}};
+        for (const auto &[system, core] : cores) {
+            const auto plan = Launcher::plan(system, game, paths);
+            QVERIFY2(plan.problem.isEmpty(), qPrintable(system + ": " + plan.problem));
+            QCOMPARE(plan.program, QString("/usr/bin/retroarch"));
+            QCOMPARE(plan.arguments, (QStringList{"-f", "-L", root.filePath("cores/" + core + "_libretro.so"), game}));
+        }
+    }
+
+    void n64GetsOptionsThatRunHereButKeepsChosenOnes()
+    {
+        QTemporaryDir root;
+        const QString opt = root.filePath("ParaLLEl N64/ParaLLEl N64.opt");
+
+        // No file yet: all three are written, the interpreter on 16K pages.
+        QVERIFY(Launcher::prepareN64(opt, 16384));
+        QString text = QString::fromUtf8(read(opt));
+        QVERIFY(text.contains("parallel-n64-gfxplugin = \"parallel\""));
+        QVERIFY(text.contains("parallel-n64-rspplugin = \"parallel\""));
+        QVERIFY(text.contains("parallel-n64-cpucore = \"cached_interpreter\""));
+        QVERIFY(!QFile::exists(opt + ".before-nook"));
+        QVERIFY(!Launcher::prepareN64(opt, 16384));
+
+        // The core's own defaults are replaced, other lines and choices kept.
+        write(opt, "parallel-n64-gfxplugin = \"auto\"\nparallel-n64-rspplugin = \"hle\"\n"
+                   "parallel-n64-cpucore = \"dynamic_recompiler\"\nparallel-n64-screensize = \"640x480\"\n");
+        QVERIFY(Launcher::prepareN64(opt, 16384));
+        text = QString::fromUtf8(read(opt));
+        QVERIFY(text.contains("parallel-n64-gfxplugin = \"parallel\""));
+        QVERIFY(text.contains("parallel-n64-rspplugin = \"hle\""));
+        QVERIFY(text.contains("parallel-n64-cpucore = \"cached_interpreter\""));
+        QVERIFY(text.contains("parallel-n64-screensize = \"640x480\""));
+        QVERIFY(QString::fromUtf8(read(opt + ".before-nook")).contains("\"auto\""));
+
+        // On 4K pages the recompiler works, so it stays.
+        write(opt, "parallel-n64-gfxplugin = \"parallel\"\nparallel-n64-rspplugin = \"parallel\"\n"
+                   "parallel-n64-cpucore = \"dynamic_recompiler\"\n");
+        QVERIFY(!Launcher::prepareN64(opt, 4096));
     }
 
     void standaloneDolphinWinsForGameCube()
@@ -251,6 +402,13 @@ private slots:
 
         paths.x11Scale = 2;
         QCOMPARE(Launcher::plan("gc", game, paths).environment, QStringList{"QT_SCALE_FACTOR=2"});
+
+        // Wii games go the same way, with the Wii Remote emulated.
+        const auto wii = Launcher::plan("wii", game, paths);
+        QCOMPARE(wii.program, QString("/usr/bin/dolphin-emu"));
+        QVERIFY(wii.arguments.contains("--config=Dolphin.Core.WiimoteSource0=1"));
+        QCOMPARE(wii.arguments.last(), "--exec=" + game);
+        QVERIFY(!plan.arguments.contains("--config=Dolphin.Core.WiimoteSource0=1"));
     }
 
     void dolphinOnlyScalesItselfWhenTheCompositorWont()
@@ -278,6 +436,54 @@ private slots:
         QVERIFY(Launcher::plan("ps2", game, paths).problem.contains("BIOS"));
         QVERIFY(Launcher::plan("snes", game, paths).problem.contains("emulator"));
         QVERIFY(Launcher::plan("snes", root.filePath("gone.sfc"), paths).problem.contains("moved"));
+
+        // Wii has no way in but standalone Dolphin.
+        QVERIFY(Launcher::plan("wii", game, paths).problem.contains("Dolphin"));
+        write(root.filePath("ppsspp_libretro.so"), "x");
+        QVERIFY(Launcher::plan("psp", game, paths).problem.contains("ln -s /usr/share/ppsspp/assets"));
+        write(root.filePath("mesen_libretro.so"), "x");
+        const QString disk = root.filePath("disk.fds");
+        write(disk, "x");
+        QVERIFY(Launcher::plan("nes", disk, paths).problem.contains("disksys.rom"));
+        write(root.filePath("cart.nes"), "x");
+        QVERIFY(Launcher::plan("nes", root.filePath("cart.nes"), paths).problem.isEmpty());
+    }
+
+    void dolphinGetsThePadOnlyWhereNobodyMappedOne()
+    {
+        QTemporaryDir config;
+        // Nothing yet: both files are written, and the profiles with them.
+        QCOMPARE(DolphinPad::prepare(config.path(), "8BitDo Pro 2").size(), 2);
+        QCOMPARE(DolphinPad::deviceIn(config.filePath("GCPadNew.ini"), "GCPad1"), QString("SDL/0/8BitDo Pro 2"));
+        QCOMPARE(DolphinPad::deviceIn(config.filePath("WiimoteNew.ini"), "Wiimote1"), QString("SDL/0/8BitDo Pro 2"));
+        QVERIFY(QFile::exists(config.filePath("Profiles/Wiimote/Nook.ini")));
+        QVERIFY(QFile::exists(config.filePath("Profiles/GCPad/Nook.ini")));
+        QVERIFY(!QFile::exists(config.filePath("GCPadNew.ini.before-nook")));
+
+        // Mapped already, if only by Nook: left alone.
+        QVERIFY(DolphinPad::prepare(config.path(), "Another Pad").isEmpty());
+        QCOMPARE(DolphinPad::deviceIn(config.filePath("GCPadNew.ini"), "GCPad1"), QString("SDL/0/8BitDo Pro 2"));
+
+        // Still on the keyboard: mapped, with the original kept and other sections untouched.
+        QTemporaryDir fresh;
+        const QString wii = fresh.filePath("WiimoteNew.ini");
+        write(wii, "[Wiimote1]\nDevice = " + DolphinPad::KeyboardDevice.toUtf8() + "\nButtons/A = `Click 1`\n"
+                   "[Wiimote2]\nDevice = " + DolphinPad::KeyboardDevice.toUtf8() + "\n");
+        QVERIFY(DolphinPad::prepare(fresh.path(), "Pad").contains(wii));
+        QVERIFY(QFile::exists(wii + ".before-nook"));
+        QCOMPARE(DolphinPad::deviceIn(wii, "Wiimote1"), QString("SDL/0/Pad"));
+        QCOMPARE(DolphinPad::deviceIn(wii, "Wiimote2"), DolphinPad::KeyboardDevice);
+        QFile file(wii);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(file.readAll());
+        QVERIFY(!text.contains("Click 1"));
+        QVERIFY(text.contains("Extension = Nunchuk"));
+        QCOMPARE(text.count("[Wiimote1]"), 1);
+
+        // No pad, nothing written.
+        QTemporaryDir none;
+        QVERIFY(DolphinPad::prepare(none.path(), "").isEmpty());
+        QVERIFY(QDir(none.path()).isEmpty());
     }
 
     void onlyAQuickExitCountsAsAFailedStart()
@@ -357,6 +563,20 @@ private slots:
         QVERIFY(input.update(south, 100, false).isEmpty());
         QVERIFY(input.update(InputFrame{}, 200, false).isEmpty());
         QCOMPARE(input.update(south, 300, false), QStringList{"play"});
+    }
+
+    void shouldersChangeFamilyAndUpDownChangeSystem()
+    {
+        InputInterpreter input;
+        InputFrame frame;
+        frame.shoulderRight = true;
+        QCOMPARE(input.update(frame, 0, false), QStringList{"shelfNext"});
+        InputFrame down;
+        down.down = true;
+        QCOMPARE(input.update(down, 100, false), QStringList{"systemNext"});
+        InputFrame up;
+        up.up = true;
+        QCOMPARE(input.update(up, 200, false), QStringList{"systemPrevious"});
     }
 
     void theLeftButtonOpensTheCase()
@@ -488,6 +708,12 @@ private:
         QFile file(path);
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write(contents);
+    }
+
+    static QByteArray read(const QString &path)
+    {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
     }
 };
 

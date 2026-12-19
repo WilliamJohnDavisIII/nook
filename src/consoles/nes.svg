@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 200">
+  <defs>
+    <linearGradient id="top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2e0dc"/><stop offset="1" stop-color="#c6c3be"/></linearGradient>
+    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bdbab4"/><stop offset="1" stop-color="#8f8c87"/></linearGradient>
+    <linearGradient id="dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a494e"/><stop offset="1" stop-color="#2a292d"/></linearGradient>
+    <linearGradient id="port" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26252a"/><stop offset="1" stop-color="#47464c"/></linearGradient>
+  </defs>
+  <!-- a flat box: lid, then the front with its darker lower band -->
+  <path d="M40 20 H440 L470 70 H10Z" fill="url(#top)"/>
+  <path d="M10 70 H470 V186 Q470 200 456 200 H24 Q10 200 10 186Z" fill="url(#front)"/>
+  <path d="M10 70 H470 V76 H10Z" fill="#f6f5f2" opacity=".7"/>
+  <!-- the cartridge door on the lid, and the ridges across it -->
+  <path d="M120 28 H360 L372 58 H108Z" fill="#a9a6a1"/>
+  <path d="M128 32 H352 L360 54 H120Z" fill="url(#dark)"/>
+  <g fill="#1d1c20" opacity=".7"><rect x="140" y="38" width="200" height="2"/><rect x="138" y="44" width="204" height="2"/></g>
+  <!-- the dark band, power and reset, and two controller ports -->
+  <rect x="10" y="132" width="460" height="56" fill="url(#dark)"/>
+  <rect x="10" y="132" width="460" height="3" fill="#6a696e"/>
+  <rect x="36" y="146" width="44" height="26" rx="3" fill="#cfccc6"/><rect x="92" y="146" width="44" height="26" rx="3" fill="#cfccc6"/>
+  <circle cx="58" cy="122" r="4" fill="#e0524a"/>
+  <rect x="168" y="146" width="48" height="28" rx="5" fill="url(#port)"/><rect x="230" y="146" width="48" height="28" rx="5" fill="url(#port)"/>
+  <g fill="#7f7c76"><circle cx="184" cy="160" r="3"/><circle cx="200" cy="160" r="3"/><circle cx="246" cy="160" r="3"/><circle cx="262" cy="160" r="3"/></g>
+  <g fill="#77746f"><rect x="320" y="94" width="128" height="4" rx="2"/><rect x="320" y="104" width="128" height="4" rx="2"/><rect x="320" y="114" width="128" height="4" rx="2"/></g>
+</svg>

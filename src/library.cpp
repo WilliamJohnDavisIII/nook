@@ -57,12 +57,47 @@ const QRegularExpression &discTag() {
 }
 
 const QList<SystemInfo> &Library::systems() {
+    // Looks: form, cover aspect, thickness, gloss, disc size, disc.
+    const SystemLook cartridgeBox{"cart-box", 1.36, 0.17, 0.05, 0, {}};
+    const SystemLook handheldBox{"small-box", 0.8, 0.2, 0.05, 0, {}};
     static const QList<SystemInfo> list{
-        {"snes", "SNES", {"sfc", "smc", "swc", "fig", "bs", "st", "zip", "7z"},
-         "Nintendo - Super Nintendo Entertainment System"},
-        {"ps1", "PS1", {"cue", "toc", "m3u", "ccd", "pbp", "chd"}, "Sony - PlayStation"},
-        {"gc", "GameCube", {"rvz", "gcz", "gcm", "iso", "ciso", "wbfs", "wia", "tgc", "m3u"}, "Nintendo - GameCube"},
-        {"ps2", "PS2", {"iso", "chd", "cso", "zso", "cue", "bin", "mdf", "nrg", "gz"}, "Sony - PlayStation 2"},
+        {"nes", "NES", "nintendo", {"nes", "fds", "unf", "unif", "zip", "7z"},
+         "Nintendo - Nintendo Entertainment System", "mesen", false, false,
+         {"cart-box", 0.72, 0.2, 0.05, 0, {}}},
+        {"snes", "SNES", "nintendo", {"sfc", "smc", "swc", "fig", "bs", "st", "zip", "7z"},
+         "Nintendo - Super Nintendo Entertainment System", "snes9x", false, false, cartridgeBox},
+        {"n64", "N64", "nintendo", {"z64", "n64", "v64", "zip", "7z"}, "Nintendo - Nintendo 64", "parallel_n64",
+         false, false, cartridgeBox},
+        {"gc", "GameCube", "nintendo", {"rvz", "gcz", "gcm", "iso", "ciso", "wia", "tgc", "m3u"}, "Nintendo - GameCube",
+         "dolphin", true, false, {"gc-keep", 0.72, 0.1, 0.11, 0.68, "silver"}},
+        // Only standalone Dolphin: RetroArch's core can't start on some machines,
+        // and there's no other way in for Wii games.
+        {"wii", "Wii", "nintendo", {"rvz", "wbfs", "iso", "wia", "gcz", "ciso", "wad", "m3u"}, "Nintendo - Wii", {},
+         true, false, {"white-keep", 0.72, 0.1, 0.11, 0.88, "silver"}},
+        {"gb", "Game Boy", "handheld", {"gb", "zip", "7z"}, "Nintendo - Game Boy", "gambatte", false, false,
+         handheldBox},
+        {"gbc", "Game Boy Color", "handheld", {"gbc", "zip", "7z"}, "Nintendo - Game Boy Color", "gambatte", false,
+         false, handheldBox},
+        {"gba", "GBA", "handheld", {"gba", "zip", "7z"}, "Nintendo - Game Boy Advance", "mgba", false, false,
+         handheldBox},
+        {"nds", "DS", "handheld", {"nds", "zip", "7z"}, "Nintendo - Nintendo DS", "melonds", false, false,
+         {"ds-case", 0.88, 0.12, 0.11, 0, {}}},
+        {"ps1", "PS1", "playstation", {"cue", "toc", "m3u", "ccd", "pbp", "chd"}, "Sony - PlayStation",
+         "mednafen_psx_hw", true, false, {"jewel", 1.0, 0.07, 0.11, 0.88, "black"}},
+        {"ps2", "PS2", "playstation", {"iso", "chd", "cso", "zso", "cue", "bin", "mdf", "nrg", "gz"},
+         "Sony - PlayStation 2", {}, true, true, {"keep", 0.72, 0.1, 0.11, 0.88, "silver"}},
+        // PPSSPP can't read a playlist, so a chosen disc is handed over as itself.
+        {"psp", "PSP", "playstation", {"iso", "cso", "pbp", "chd"}, "Sony - PlayStation Portable", "ppsspp", true,
+         true, {"umd-case", 0.58, 0.1, 0.11, 0.8, "umd"}},
+    };
+    return list;
+}
+
+const QList<FamilyInfo> &Library::families() {
+    static const QList<FamilyInfo> list{
+        {"nintendo", "Nintendo"},
+        {"handheld", "Game Boy & DS"},
+        {"playstation", "PlayStation"},
     };
     return list;
 }
@@ -240,7 +275,14 @@ void Library::rescan() {
 
     QList<Game> games;
     for (const auto &system : systems()) {
-        for (const auto &set : groupDiscs(scanFolder(romsPath() + "/" + system.id, system.extensions))) {
+        const QStringList files = scanFolder(romsPath() + "/" + system.id, system.extensions);
+        QList<QStringList> sets;
+        if (system.discBased)
+            sets = groupDiscs(files);
+        else
+            for (const auto &file : files)
+                sets << QStringList{file};
+        for (const auto &set : std::as_const(sets)) {
             // A set goes by its first disc, which keeps that disc's art and history.
             const QString &path = set.first();
             Game game;
@@ -254,7 +296,7 @@ void Library::rescan() {
                 game.title = cleanTitle(name);
                 game.discs = set;
                 game.discCount = set.size();
-            } else if (path.endsWith(".m3u", Qt::CaseInsensitive)) {
+            } else if (system.discBased && path.endsWith(".m3u", Qt::CaseInsensitive)) {
                 const QStringList listed = referencedFiles(path);
                 if (listed.size() > 1) {
                     game.discs = listed;
@@ -285,8 +327,19 @@ void Library::rescan() {
 
     beginResetModel();
     m_all = games;
+    // A shelf whose last game just went falls back to its family, then to All.
+    // One opened empty on purpose stays, with its hint about where games go.
+    bool shelfMoved = false;
+    if (m_shelfHadGames && !m_shelf.isEmpty() && countFor(m_shelf) == 0) {
+        const QString family = "family:" + familyOf(m_shelf);
+        m_shelf = m_shelf != family && countFor(family) > 0 ? family : QString();
+        shelfMoved = true;
+    }
+    m_shelfHadGames = countFor(m_shelf) > 0;
     rebuildVisible();
     endResetModel();
+    if (shelfMoved)
+        emit shelfChanged();
     emit listChanged();
 
     if (m_artwork)
@@ -297,9 +350,27 @@ void Library::rescan() {
 
 void Library::rebuildVisible() {
     m_visible.clear();
-    for (int i = 0; i < m_all.size(); ++i)
-        if (m_shelf.isEmpty() || m_all[i].system == m_shelf)
+    for (int i = 0; i < m_all.size(); ++i) {
+        const QString &system = m_all[i].system;
+        if (m_shelf.isEmpty() || system == m_shelf || m_shelf == "family:" + familyOf(system))
             m_visible << i;
+    }
+}
+
+QString Library::familyOf(const QString &shelf) const {
+    if (shelf.startsWith("family:"))
+        return shelf.mid(7);
+    const auto *system = systemById(shelf);
+    return system ? system->family : QString();
+}
+
+int Library::countFor(const QString &shelf) const {
+    if (shelf.isEmpty())
+        return m_all.size();
+    const bool family = shelf.startsWith("family:");
+    return std::count_if(m_all.begin(), m_all.end(), [&](const Game &game) {
+        return family ? "family:" + familyOf(game.system) == shelf : game.system == shelf;
+    });
 }
 
 void Library::setShelf(const QString &shelf) {
@@ -307,27 +378,102 @@ void Library::setShelf(const QString &shelf) {
         return;
     beginResetModel();
     m_shelf = shelf;
+    m_shelfHadGames = countFor(shelf) > 0;
     rebuildVisible();
     endResetModel();
     emit shelfChanged();
     emit listChanged();
 }
 
-void Library::stepShelf(int delta) {
+QStringList Library::familyOrder() const {
     QStringList order{QString()};
+    for (const auto &family : families())
+        if (countFor("family:" + family.id) > 0)
+            order << "family:" + family.id;
+    return order;
+}
+
+QStringList Library::systemOrder(const QString &family) const {
+    QStringList order{"family:" + family};
     for (const auto &system : systems())
-        order << system.id;
-    const int next = (order.indexOf(m_shelf) + delta + order.size()) % order.size();
-    setShelf(order[next]);
+        if (system.family == family && countFor(system.id) > 0)
+            order << system.id;
+    return order;
+}
+
+void Library::stepFamily(int delta) {
+    const QStringList order = familyOrder();
+    // From a system, the family it's in is where stepping starts from.
+    const QString family = familyOf(m_shelf);
+    const QString from = family.isEmpty() ? QString() : "family:" + family;
+    int at = order.indexOf(from);
+    if (at < 0)
+        // Its family has no games: step as if from where it would stand.
+        at = 0;
+    setShelf(order[(at + delta + order.size()) % order.size()]);
+}
+
+void Library::stepSystem(int delta) {
+    const QString family = familyOf(m_shelf);
+    if (family.isEmpty())
+        return;
+    const QStringList order = systemOrder(family);
+    // A family with games on one system only has nothing to step between.
+    if (order.size() < 3)
+        return;
+    const int at = std::max(0, int(order.indexOf(m_shelf)));
+    setShelf(order[(at + delta + order.size()) % order.size()]);
 }
 
 QVariantList Library::shelves() const {
     QVariantList result;
     result << QVariantMap{{"id", QString()}, {"label", tr("All")}, {"count", m_all.size()}};
-    for (const auto &system : systems()) {
-        const auto count = std::count_if(m_all.begin(), m_all.end(), [&](const Game &g) { return g.system == system.id; });
-        result << QVariantMap{{"id", system.id}, {"label", system.label}, {"count", int(count)}};
+    const QString current = familyOf(m_shelf);
+    for (const auto &family : families()) {
+        const int count = countFor("family:" + family.id);
+        // An empty family is left out, unless you're on it.
+        if (count > 0 || family.id == current)
+            result << QVariantMap{{"id", "family:" + family.id}, {"label", family.label}, {"count", count}};
     }
+    return result;
+}
+
+QVariantList Library::systemShelves() const {
+    const QString family = familyOf(m_shelf);
+    if (family.isEmpty())
+        return {};
+    QVariantList result;
+    int withGames = 0;
+    for (const auto &system : systems()) {
+        if (system.family != family)
+            continue;
+        const int count = countFor(system.id);
+        withGames += count > 0;
+        if (count > 0 || system.id == m_shelf)
+            result << QVariantMap{{"id", system.id}, {"label", system.label}, {"count", count}};
+    }
+    // One system alone, and you're on the family or that system: nothing to choose.
+    if (result.size() < 2 && withGames < 2)
+        return {};
+    for (const auto &info : families())
+        if (info.id == family)
+            result.prepend(QVariantMap{{"id", "family:" + family}, {"label", tr("All %1").arg(info.label)},
+                                       {"count", countFor("family:" + family)}});
+    return result;
+}
+
+QVariantMap Library::look(const QString &id) const {
+    const auto *system = systemById(id);
+    const SystemLook look = system ? system->look : SystemLook{"keep", 0.72, 0.1, 0.11, 0.88, "silver"};
+    return {{"form", look.form},          {"coverAspect", look.coverAspect}, {"thickness", look.thickness},
+            {"gloss", look.gloss},        {"discSize", look.discSize},       {"disc", look.disc}};
+}
+
+QVariantList Library::lineup(const QString &family) const {
+    QVariantList result;
+    for (const auto &system : systems())
+        if (family.isEmpty() || system.family == family)
+            result << QVariantMap{{"id", system.id}, {"label", system.label}, {"family", system.family}};
     return result;
 }
 
@@ -401,7 +547,8 @@ QString Library::launchPathFor(const QString &path, int disc) const {
         if (game.discs.isEmpty())
             return path;
         const int chosen = disc >= 0 && disc < game.discs.size() ? disc : lastDisc(game);
-        if (game.system == "ps2")
+        const auto *system = systemById(game.system);
+        if (system && system->bootsDiscFile)
             return game.discs[chosen];
 
         QStringList order = game.discs;

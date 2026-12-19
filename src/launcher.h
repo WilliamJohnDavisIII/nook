@@ -20,6 +20,12 @@ struct LaunchPaths {
     QString retroarch;
     QString armsx2;
     QString dolphin;
+    // Dolphin's config folder, where Nook maps the pad before a game.
+    QString dolphinConfig;
+    // RetroArch's folder of per-core option files (…/retroarch/config).
+    QString coreOptions;
+    // The machine's memory page size; N64 recompilers crash on anything but 4K.
+    long pageSize = 4096;
     // What an X11 app must scale itself by to match the screen. 1 unless the
     // compositor hands X11 apps raw pixels on a scaled display.
     double x11Scale = 1;
@@ -46,10 +52,17 @@ public:
     Q_INVOKABLE void startOnDisc(const QString &playlist, int index, const QString &discFile);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void clearError();
+    // The connected pad, by SDL's name for it, to map in Dolphin. Empty: none.
+    void setPadName(const QString &name) { m_padName = name; }
 
     static LaunchPlan plan(const QString &system, const QString &path, const LaunchPaths &paths);
     static LaunchPaths defaultPaths(const QString &gamesRoot);
     static QString discRecordFolder(const QString &retroarchConfig, const QString &home);
+    // Sets the N64 core's options to ones that run here, where they're unset or
+    // still on the core's own defaults: those ask for desktop OpenGL, which
+    // RetroArch on ARM Linux lacks, and a CPU recompiler that crashes on 16K
+    // pages. Anything else someone chose is kept. Returns whether it wrote.
+    static bool prepareN64(const QString &optionsFile, long pageSize);
     static double x11ScaleFor(double screenScale, const QByteArray &zeroScalingOption);
     // Picked out so tests can pin down the rule for what counts as a failed launch.
     static bool isFailedStart(qint64 elapsedMs, int exitCode, QProcess::ExitStatus status, bool stopRequested);
@@ -63,6 +76,7 @@ private:
     void setError(const QString &error);
 
     LaunchPaths m_paths;
+    QString m_padName;
     QString m_lastError;
     QProcess *m_process = nullptr;
     QElapsedTimer m_elapsed;

@@ -157,6 +157,15 @@ ApplicationWindow {
         say(preferences.musicEnabled ? qsTr("Music on") : qsTr("Music off"))
     }
 
+    // The deeper ring only when the shelf actually changed: up and down on All,
+    // or in a family with one system, have nowhere to go.
+    function changeShelf(step) {
+        const before = library.shelf
+        step()
+        if (library.shelf !== before)
+            shelfSound.play()
+    }
+
     function act(name) {
         if (launcher.running || launching || wrapLeaving)
             return
@@ -190,8 +199,10 @@ ApplicationWindow {
         case "discs": openCase(); break
         case "left": move(-1); break
         case "right": move(1); break
-        case "shelfPrevious": library.stepShelf(-1); shelfSound.play(); break
-        case "shelfNext": library.stepShelf(1); shelfSound.play(); break
+        case "shelfPrevious": win.changeShelf(() => library.stepFamily(-1)); break
+        case "shelfNext": win.changeShelf(() => library.stepFamily(1)); break
+        case "systemPrevious": win.changeShelf(() => library.stepSystem(-1)); break
+        case "systemNext": win.changeShelf(() => library.stepSystem(1)); break
         case "play": play(); break
         case "back": overlay = "quit"; break
         case "music": toggleMusic(); break
@@ -268,8 +279,10 @@ ApplicationWindow {
 
     Shortcut { sequences: ["Left", "H"]; context: Qt.ApplicationShortcut; onActivated: win.act("left") }
     Shortcut { sequences: ["Right", "L"]; context: Qt.ApplicationShortcut; onActivated: win.act("right") }
-    Shortcut { sequences: ["Up", "Shift+Tab"]; context: Qt.ApplicationShortcut; onActivated: win.act("shelfPrevious") }
-    Shortcut { sequences: ["Down", "Tab"]; context: Qt.ApplicationShortcut; onActivated: win.act("shelfNext") }
+    Shortcut { sequence: "Shift+Tab"; context: Qt.ApplicationShortcut; onActivated: win.act("shelfPrevious") }
+    Shortcut { sequence: "Tab"; context: Qt.ApplicationShortcut; onActivated: win.act("shelfNext") }
+    Shortcut { sequences: ["Up", "K"]; context: Qt.ApplicationShortcut; onActivated: win.act("systemPrevious") }
+    Shortcut { sequences: ["Down", "J"]; context: Qt.ApplicationShortcut; onActivated: win.act("systemNext") }
     Shortcut { sequences: ["Return", "Enter", "Space"]; context: Qt.ApplicationShortcut; onActivated: win.act("play") }
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; onActivated: win.act("back") }
     Shortcut { sequence: "D"; context: Qt.ApplicationShortcut; onActivated: win.act("discs") }
@@ -534,7 +547,10 @@ ApplicationWindow {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                     text: library.shelf === ""
-                          ? qsTr("Put your games in %1, in the snes, ps1, gc and ps2 folders. They'll appear here on their own.").arg(library.romsPath)
+                          ? qsTr("Put your games in %1, one folder per system: nes, snes, n64, gc, wii, gb, gbc, gba, nds, ps1, ps2 and psp. They'll appear here on their own.").arg(library.romsPath)
+                          : library.shelf.startsWith("family:")
+                          ? qsTr("Put games in %1, in the %2 folders, and they'll appear here on their own.")
+                                .arg(library.romsPath).arg(library.lineup(library.familyOf(library.shelf)).map(c => c.id).join(", "))
                           : qsTr("Put games in %1 and they'll appear here on their own.").arg(library.romsPath + "/" + library.shelf)
                     color: theme.foreground
                     opacity: 0.66
@@ -575,7 +591,8 @@ ApplicationWindow {
                         [qsTr("Choose a game"), qsTr("D-pad or stick"), "← →"],
                         [qsTr("Play"), gamepad.nintendoLayout ? qsTr("A button") : qsTr("Bottom button"), "Enter"],
                         [qsTr("Choose a disc"), qsTr("Left button"), "D"],
-                        [qsTr("Change shelf"), qsTr("Shoulders or up/down"), "Tab"],
+                        [qsTr("Change family"), qsTr("Shoulders"), "Tab"],
+                        [qsTr("Change system"), qsTr("Up or down"), "↑ ↓"],
                         [qsTr("Music"), qsTr("Top button"), "M"],
                         [qsTr("This help"), qsTr("Start"), "F1"],
                         [qsTr("Close the drawer"), gamepad.nintendoLayout ? qsTr("B button") : qsTr("Right button"), "Q"],

@@ -44,6 +44,8 @@ public:
 
     bool connected() const { return !m_pads.isEmpty(); }
     QString name() const { return m_name; }
+    // SDL's own name for the pad, which is how other SDL programs (Dolphin) know it.
+    QString sdlName() const { return m_sdlName; }
     bool gameRunning() const { return m_gameRunning; }
     void setGameRunning(bool running);
     bool nintendoLayout() const { return m_nintendoLayout; }
@@ -63,6 +65,7 @@ private:
 
     QList<void *> m_pads;
     QString m_name;
+    QString m_sdlName;
     bool m_available = false;
     bool m_nintendoLayout = false;
     bool m_gameRunning = false;

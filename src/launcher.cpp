@@ -1,5 +1,8 @@
 #include "launcher.h"
 
+#include "dolphinpad.h"
+#include "library.h"
+
 #include <QDir>
 #include <QFile>
 #include <QRegularExpression>
@@ -39,6 +42,9 @@ LaunchPaths Launcher::defaultPaths(const QString &gamesRoot) {
     paths.gamesRoot = gamesRoot;
     paths.retroarch = QStandardPaths::findExecutable("retroarch");
     paths.dolphin = QStandardPaths::findExecutable("dolphin-emu");
+    paths.dolphinConfig = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/dolphin-emu";
+    paths.coreOptions = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/retroarch/config";
+    paths.pageSize = sysconf(_SC_PAGESIZE);
 
     // Dolphin only runs through X11. With Hyprland's force_zero_scaling, X11 apps
     // get raw pixels, so on a scaled screen its text and menus come out tiny unless
@@ -93,6 +99,54 @@ void Launcher::startOnDisc(const QString &playlist, int index, const QString &di
         record.write(QJsonDocument(note).toJson()), record.commit();
 }
 
+bool Launcher::prepareN64(const QString &optionsFile, long pageSize) {
+    QStringList lines;
+    QFile file(optionsFile);
+    const bool existed = file.open(QIODevice::ReadOnly | QIODevice::Text);
+    if (existed)
+        lines = QString::fromUtf8(file.readAll()).split('\n', Qt::SkipEmptyParts);
+    file.close();
+
+    // Each option, what it gets here, and which values count as nobody's choice.
+    struct Option {
+        QString key, value;
+        QStringList defaults;
+    };
+    const QList<Option> wanted{
+        {"parallel-n64-gfxplugin", "parallel", {"auto"}},
+        {"parallel-n64-rspplugin", "parallel", {"auto"}},
+        {"parallel-n64-cpucore", pageSize > 4096 ? "cached_interpreter" : "dynamic_recompiler",
+         pageSize > 4096 ? QStringList{"dynamic_recompiler"} : QStringList{}},
+    };
+    bool changed = false;
+    for (const auto &option : wanted) {
+        const QRegularExpression line(QStringLiteral(R"re(^\s*%1\s*=\s*"([^"]*)")re").arg(option.key));
+        const QString wantedLine = QStringLiteral("%1 = \"%2\"").arg(option.key, option.value);
+        int found = -1;
+        for (int i = 0; i < lines.size() && found < 0; ++i)
+            if (line.match(lines[i]).hasMatch())
+                found = i;
+        if (found < 0) {
+            lines << wantedLine;
+            changed = true;
+        } else if (option.defaults.contains(line.match(lines[found]).captured(1))) {
+            lines[found] = wantedLine;
+            changed = true;
+        }
+    }
+    if (!changed)
+        return false;
+
+    if (existed && !QFileInfo::exists(optionsFile + ".before-nook"))
+        QFile::copy(optionsFile, optionsFile + ".before-nook");
+    QDir().mkpath(QFileInfo(optionsFile).absolutePath());
+    QSaveFile out(optionsFile);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Text))
+        return false;
+    out.write((lines.join('\n') + '\n').toUtf8());
+    return out.commit();
+}
+
 double Launcher::x11ScaleFor(double screenScale, const QByteArray &zeroScalingOption) {
     const bool zeroScaling = QJsonDocument::fromJson(zeroScalingOption).object().value("int").toInt() == 1;
     return zeroScaling && screenScale > 1 ? screenScale : 1;
@@ -119,9 +173,14 @@ LaunchPlan Launcher::plan(const QString &system, const QString &path, const Laun
         return plan;
     }
 
+    if (system == "wii" && paths.dolphin.isEmpty()) {
+        plan.problem = tr("Wii games need standalone Dolphin. Install it with: yay -S dolphin-emu-git");
+        return plan;
+    }
+
     // Standalone Dolphin wins when it's installed: on some systems (Apple Silicon
     // Linux among them) the RetroArch core can't start its renderer at all.
-    if (system == "gc" && !paths.dolphin.isEmpty()) {
+    if ((system == "gc" || system == "wii") && !paths.dolphin.isEmpty()) {
         plan.program = paths.dolphin;
         // The statistics question would otherwise pop up over a controller-only
         // launch with no way to answer it from the pad, so it's answered here: no.
@@ -130,19 +189,17 @@ LaunchPlan Launcher::plan(const QString &system, const QString &path, const Laun
                           // When the game asks for the next disc, put it in.
                           "--config=Dolphin.Core.AutoDiscChange=True",
                           "--exec=" + path};
+        // The Wii Remote, emulated, on the pad Nook mapped for it.
+        if (system == "wii")
+            plan.arguments.insert(plan.arguments.size() - 1, "--config=Dolphin.Core.WiimoteSource0=1");
         if (paths.x11Scale > 1)
             plan.environment << "QT_SCALE_FACTOR=" + QString::number(paths.x11Scale);
         return plan;
     }
 
-    QString core;
-    if (system == "snes")
-        core = "snes9x";
-    else if (system == "ps1")
-        core = "mednafen_psx_hw";
-    else if (system == "gc")
-        core = "dolphin";
-    else {
+    const SystemInfo *info = Library::systemById(system);
+    const QString core = info ? info->core : QString();
+    if (core.isEmpty()) {
         plan.problem = tr("Nook doesn't know how to play \"%1\" games.").arg(system);
         return plan;
     }
@@ -158,6 +215,16 @@ LaunchPlan Launcher::plan(const QString &system, const QString &path, const Laun
     }
     if (system == "ps1" && !hasPs1Bios(paths.gamesRoot + "/bios")) {
         plan.problem = tr("PS1 games need a BIOS. Put scph5501.bin in %1/bios.").arg(paths.gamesRoot);
+        return plan;
+    }
+    if (system == "psp" && !QFileInfo::exists(paths.gamesRoot + "/bios/PPSSPP/ppge_atlas.zim")) {
+        plan.problem = tr("PSP games need PPSSPP's own files in %1/bios/PPSSPP. Link them in with:\n"
+                          "ln -s /usr/share/ppsspp/assets %1/bios/PPSSPP").arg(paths.gamesRoot);
+        return plan;
+    }
+    if (system == "nes" && path.endsWith(".fds", Qt::CaseInsensitive)
+        && !QFileInfo::exists(paths.gamesRoot + "/bios/disksys.rom")) {
+        plan.problem = tr("Famicom Disk System games need its BIOS. Put disksys.rom in %1/bios.").arg(paths.gamesRoot);
         return plan;
     }
     if (system == "gc" && !QFileInfo::exists(paths.gamesRoot + "/bios/dolphin-emu/Sys")) {
@@ -218,6 +285,11 @@ bool Launcher::launch(const QString &system, const QString &path) {
         setError(plan.problem);
         return false;
     }
+
+    if (plan.program == m_paths.dolphin && !m_paths.dolphinConfig.isEmpty())
+        DolphinPad::prepare(m_paths.dolphinConfig, m_padName);
+    if (system == "n64" && !m_paths.coreOptions.isEmpty())
+        prepareN64(m_paths.coreOptions + "/ParaLLEl N64/ParaLLEl N64.opt", m_paths.pageSize);
 
     auto *process = new QProcess(this);
     process->setProgram(plan.program);

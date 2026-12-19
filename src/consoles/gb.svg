@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 330">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9d6cf"/><stop offset="1" stop-color="#b7b3ab"/></linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a9b85f"/><stop offset="1" stop-color="#8c9b47"/></linearGradient>
+  </defs>
+  <!-- grey, upright, with the one round corner at the bottom right -->
+  <path d="M8 0 H192 Q200 0 200 8 V270 Q200 330 140 330 H8 Q0 330 0 322 V8 Q0 0 8 0Z" fill="url(#body)"/>
+  <rect x="0" y="0" width="200" height="8" rx="6" fill="#efede8" opacity=".8"/>
+  <!-- the dark frame around the screen -->
+  <path d="M20 22 H180 V140 Q180 160 160 160 H20Z" fill="#55545e"/>
+  <rect x="46" y="38" width="108" height="100" rx="2" fill="url(#screen)"/>
+  <circle cx="32" cy="80" r="4" fill="#c33d3d"/>
+  <!-- d-pad, the two buttons on a slant, and start and select -->
+  <g fill="#2c2b30"><rect x="22" y="208" width="54" height="18" rx="3"/><rect x="40" y="190" width="18" height="54" rx="3"/></g>
+  <circle cx="122" cy="226" r="15" fill="#8a2f5a"/><circle cx="160" cy="206" r="15" fill="#8a2f5a"/>
+  <g fill="#8f8c86"><rect x="66" y="270" width="26" height="8" rx="4" transform="rotate(-25 79 274)"/><rect x="104" y="270" width="26" height="8" rx="4" transform="rotate(-25 117 274)"/></g>
+  <g fill="#9a978f"><rect x="142" y="284" width="5" height="30" rx="2.5" transform="rotate(-30 144 299)"/><rect x="154" y="280" width="5" height="30" rx="2.5" transform="rotate(-30 156 295)"/><rect x="166" y="276" width="5" height="30" rx="2.5" transform="rotate(-30 168 291)"/></g>
+</svg>

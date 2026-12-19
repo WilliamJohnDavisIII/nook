@@ -9,12 +9,41 @@
 
 class Artwork;
 
+// How a game for a system looks on the shelf: the kind of box it came in.
+struct SystemLook {
+    // cart-box, jewel, keep, small-box, ds-case or umd-case.
+    QString form;
+    // Width over height of the drawn cover.
+    double coverAspect = 0.72;
+    // How thick the box is, against its width.
+    double thickness = 0.1;
+    // Cardboard takes the light softly; plastic shines.
+    double gloss = 0.11;
+    // Disc against the box's width, for the sleeve. 0 for cartridges.
+    double discSize = 0;
+    // black, silver or umd.
+    QString disc;
+};
+
 struct SystemInfo {
     QString id;
     QString label;
+    QString family;
     QStringList extensions;
     // The folder name libretro's thumbnail server files this system's art under.
     QString thumbnailSystem;
+    // The RetroArch core that plays it. Empty when it runs on its own emulator.
+    QString core;
+    // Disc systems get "(Disc N)" files grouped into one game.
+    bool discBased = false;
+    // How a chosen disc boots: a playlist with it first, or the disc file itself.
+    bool bootsDiscFile = false;
+    SystemLook look;
+};
+
+struct FamilyInfo {
+    QString id;
+    QString label;
 };
 
 struct Game {
@@ -38,7 +67,11 @@ class Library : public QAbstractListModel {
     Q_PROPERTY(int count READ rowCountProperty NOTIFY listChanged)
     Q_PROPERTY(int total READ total NOTIFY listChanged)
     Q_PROPERTY(QString shelf READ shelf WRITE setShelf NOTIFY shelfChanged)
+    // The top row: All and each family with games.
     Q_PROPERTY(QVariantList shelves READ shelves NOTIFY listChanged)
+    // The row under it: the current family's own shelf and its systems with
+    // games. Empty when there's nothing to choose between.
+    Q_PROPERTY(QVariantList systemShelves READ systemShelves NOTIFY listChanged)
     Q_PROPERTY(QString romsPath READ romsPath CONSTANT)
 
 public:
@@ -56,6 +89,7 @@ public:
     QString shelf() const { return m_shelf; }
     void setShelf(const QString &shelf);
     QVariantList shelves() const;
+    QVariantList systemShelves() const;
     QString romsPath() const { return m_gamesRoot + "/roms"; }
     const QList<Game> &all() const { return m_all; }
 
@@ -69,9 +103,19 @@ public:
     // Dolphin boots whatever a playlist lists first, and ARMSX2 only takes one
     // disc. Playlists Nook writes live in its state folder, not with the games.
     Q_INVOKABLE QString launchPathFor(const QString &path, int disc = -1) const;
-    Q_INVOKABLE void stepShelf(int delta);
+    // The shoulders: All, then each family with games, around and around.
+    Q_INVOKABLE void stepFamily(int delta);
+    // Up and down: the family's own shelf, then each of its systems with games.
+    Q_INVOKABLE void stepSystem(int delta);
+    // The look of a system's boxes, for QML.
+    Q_INVOKABLE QVariantMap look(const QString &system) const;
+    // Every system in a family (all of them, games or not), for the empty drawer.
+    Q_INVOKABLE QVariantList lineup(const QString &family) const;
+    // The family a shelf belongs to: "family:x" and the systems in it give "x".
+    Q_INVOKABLE QString familyOf(const QString &shelf) const;
 
     static const QList<SystemInfo> &systems();
+    static const QList<FamilyInfo> &families();
     static const SystemInfo *systemById(const QString &id);
     static QString cleanTitle(const QString &baseName);
     // Drops what a fan patch adds to a file's name: "Game English v2.00" is "Game".
@@ -91,6 +135,9 @@ signals:
 private:
     void rebuildVisible();
     void armWatcher();
+    int countFor(const QString &shelf) const;
+    QStringList familyOrder() const;
+    QStringList systemOrder(const QString &family) const;
     void applyArt(const QString &path, const QString &art);
     int hueFor(const QString &title) const;
     int lastDisc(const Game &game) const;
@@ -98,6 +145,9 @@ private:
     QString m_gamesRoot;
     QString m_stateDirectory;
     QString m_shelf;
+    // Whether the shelf had games when it was opened, so one emptied by
+    // deleting its last game falls back, while one opened empty on purpose stays.
+    bool m_shelfHadGames = false;
     QList<Game> m_all;
     QList<int> m_visible;
     Artwork *m_artwork;

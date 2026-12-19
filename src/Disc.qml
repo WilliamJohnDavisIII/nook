@@ -1,15 +1,18 @@
 import QtQuick
 
 // One disc, as you'd have pulled it from the case: black for the PlayStation,
-// silver for the others, with the rainbow a pressed surface throws back.
+// silver for the others, with the rainbow a pressed surface throws back. A PSP's
+// UMD sits in its little plastic shell.
 Canvas {
     id: disc
-    property string system: "ps1"
+    // black, silver or umd.
+    property string kind: "silver"
     property int hue: 200
 
-    readonly property bool black: system === "ps1"
+    readonly property bool black: kind === "black"
+    readonly property bool umd: kind === "umd"
 
-    onSystemChanged: requestPaint()
+    onKindChanged: requestPaint()
     onHueChanged: requestPaint()
     onWidthChanged: requestPaint()
 
@@ -19,7 +22,23 @@ Canvas {
         const ctx = getContext("2d")
         ctx.reset()
         const c = width / 2
-        const outer = c - 1
+
+        // The UMD's shell: rounded at the top, square at the bottom, the disc
+        // showing through a window in it.
+        if (umd) {
+            const r = width * 0.16
+            ctx.beginPath()
+            ctx.moveTo(1, width - 1)
+            ctx.lineTo(1, r)
+            ctx.arcTo(1, 1, r, 1, r)
+            ctx.lineTo(width - r, 1)
+            ctx.arcTo(width - 1, 1, width - 1, r, r)
+            ctx.lineTo(width - 1, width - 1)
+            ctx.closePath()
+            ctx.fillStyle = Qt.rgba(0.22, 0.23, 0.26, 0.92)
+            ctx.fill()
+        }
+        const outer = umd ? c * 0.78 : c - 1
 
         // Everything between two circles, leaving what's inside the smaller one alone.
         function ring(from, to, style) {

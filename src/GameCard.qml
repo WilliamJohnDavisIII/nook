@@ -33,11 +33,12 @@ Item {
     signal activated()
     signal picked()
 
-    // How thick each kind of box is, against its width: a deep cardboard box
-    // for SNES, a slim jewel case for PS1, keep cases for the disc systems.
-    readonly property real thickness: system === "snes" ? 0.17 : system === "ps1" ? 0.07 : 0.1
-    // Cardboard takes the light softly. Plastic shines.
-    readonly property real gloss: system === "snes" ? 0.05 : 0.11
+    // How each kind of box is made: deep cardboard for cartridges, a slim jewel
+    // case for PS1, keep cases for the disc systems. Cardboard takes the light
+    // softly; plastic shines.
+    readonly property var look: library.look(system)
+    readonly property real thickness: look.thickness
+    readonly property real gloss: look.gloss
 
     readonly property real aspect: hasArt && artImage.implicitHeight > 0
                                    ? artImage.implicitWidth / artImage.implicitHeight : drawn.aspect
@@ -123,8 +124,8 @@ Item {
             transform: Matrix4x4 { matrix: card.turned(card.radians, -card.boxWidth + sleeve.overlap, card.boxHeight) }
 
             readonly property real overlap: Math.max(1, card.unit)
-            // Real proportions: an 8 cm disc in a GameCube case, 12 cm in the others.
-            readonly property real diameter: Math.min(height * 0.9, card.boxWidth * (card.system === "gc" ? 0.68 : 0.88))
+            // Real proportions: an 8 cm disc in a GameCube case, 12 cm in most others.
+            readonly property real diameter: Math.min(height * 0.9, card.boxWidth * (card.look.discSize || 0.88))
             readonly property int shown: Math.min(card.discs, 6)
 
             Repeater {
@@ -155,10 +156,11 @@ Item {
 
                     Disc {
                         anchors.fill: parent
-                        system: card.system
+                        kind: card.look.disc
                         hue: card.hue
                         // Light slides across the grooves as the case sways.
-                        rotation: held.index * 41 + card.sway * 9
+                        // A UMD's shell is square-cornered, so it stays upright.
+                        rotation: card.look.disc === "umd" ? card.sway * 0.6 : held.index * 41 + card.sway * 9
                     }
                     Text {
                         visible: card.picking
@@ -166,7 +168,7 @@ Item {
                         x: parent.width * 0.88 - width / 2
                         anchors.verticalCenter: parent.verticalCenter
                         text: held.index + 1
-                        color: card.system === "ps1" ? "white" : "#26262c"
+                        color: card.look.disc === "black" ? "white" : "#26262c"
                         font.family: "Noto Serif"
                         font.pixelSize: Math.round(parent.width * 0.1)
                     }

@@ -7,6 +7,7 @@ TEMPLATE = app
 
 HEADERS += \
     src/artwork.h \
+    src/dolphinpad.h \
     src/gamepad.h \
     src/launcher.h \
     src/library.h \
@@ -17,6 +18,7 @@ HEADERS += \
 SOURCES += \
     src/main.cpp \
     src/artwork.cpp \
+    src/dolphinpad.cpp \
     src/gamepad.cpp \
     src/launcher.cpp \
     src/library.cpp \

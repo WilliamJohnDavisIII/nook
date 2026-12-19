@@ -66,8 +66,8 @@ QStringList InputInterpreter::update(const InputFrame &frame, qint64 nowMs, bool
         m_nextRepeat = nowMs + RepeatRateMs;
     }
 
-    edge(frame.up, m_was.up, "shelfPrevious", actions);
-    edge(frame.down, m_was.down, "shelfNext", actions);
+    edge(frame.up, m_was.up, "systemPrevious", actions);
+    edge(frame.down, m_was.down, "systemNext", actions);
     edge(frame.shoulderLeft, m_was.shoulderLeft, "shelfPrevious", actions);
     edge(frame.shoulderRight, m_was.shoulderRight, "shelfNext", actions);
     edge(frame.south, m_was.south, "play", actions);
@@ -146,6 +146,8 @@ void Gamepad::refreshPads() {
     SDL_free(ids);
 
     m_name = m_pads.isEmpty() ? QString() : deviceName(m_pads.first());
+    m_sdlName = m_pads.isEmpty() ? QString()
+                                 : QString::fromUtf8(SDL_GetGamepadName(static_cast<SDL_Gamepad *>(m_pads.first())));
     m_nintendoLayout = usesNintendoLayout(m_name);
     emit connectedChanged();
 }
