@@ -21,6 +21,8 @@ Twelve systems on one shelf, from the NES to the PS2, driven from the couch with
 | ![Castlevania: Symphony of the Night on the shelf, in Tokyo Night](docs/symphony.png) | ![Final Fantasy IX on the shelf, in Catppuccin Latte](docs/latte.png) |
 | ![The PS1 shelf, in Gruvbox](docs/gruvbox.png) | ![Deus Ex on the PS2 shelf, in Catppuccin Latte](docs/ps2.png) |
 
+![The Game Boy & DS shelf, with a row for each system under the family tabs](docs/families.png)
+
 Nothing here yet? Every console Nook plays waits on its family's shelf, and each one links to its own shelf.
 
 ## Getting started
