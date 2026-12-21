@@ -44,6 +44,7 @@ LaunchPaths Launcher::defaultPaths(const QString &gamesRoot) {
     paths.dolphin = QStandardPaths::findExecutable("dolphin-emu");
     paths.dolphinConfig = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/dolphin-emu";
     paths.coreOptions = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/retroarch/config";
+    paths.ownCores = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/nook/cores";
     paths.pageSize = sysconf(_SC_PAGESIZE);
 
     // Dolphin only runs through X11. With Hyprland's force_zero_scaling, X11 apps
@@ -58,8 +59,11 @@ LaunchPaths Launcher::defaultPaths(const QString &gamesRoot) {
     }
 
     QFile retroarchConfig(QDir::homePath() + "/.config/retroarch/retroarch.cfg");
-    if (retroarchConfig.open(QIODevice::ReadOnly | QIODevice::Text))
-        paths.discRecords = discRecordFolder(QString::fromUtf8(retroarchConfig.readAll()), QDir::homePath());
+    if (retroarchConfig.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const QString config = QString::fromUtf8(retroarchConfig.readAll());
+        paths.discRecords = discRecordFolder(config, QDir::homePath());
+        paths.dreamcastDiscRecords = discRecordFolder(config, QDir::homePath(), Library::coreName("flycast"));
+    }
 
     // The newest AppImage wins by version order, so updating ARMSX2 is just
     // dropping the new file in the folder. Only the build for this machine's
@@ -74,7 +78,7 @@ LaunchPaths Launcher::defaultPaths(const QString &gamesRoot) {
     return paths;
 }
 
-QString Launcher::discRecordFolder(const QString &retroarchConfig, const QString &home) {
+QString Launcher::discRecordFolder(const QString &retroarchConfig, const QString &home, const QString &core) {
     const auto setting = [&](const char *name) {
         const QRegularExpression line(QStringLiteral(R"re(^\s*%1\s*=\s*"([^"]*)")re").arg(QLatin1String(name)),
                                       QRegularExpression::MultilineOption);
@@ -86,7 +90,7 @@ QString Launcher::discRecordFolder(const QString &retroarchConfig, const QString
     if (folder.startsWith('~'))
         folder = home + folder.mid(1);
     // The folder sorted saves go in is named after the core's own name for itself.
-    return setting("sort_savefiles_enable") == "true" ? folder + "/Beetle PSX HW" : folder;
+    return setting("sort_savefiles_enable") == "true" ? folder + "/" + core : folder;
 }
 
 QString Launcher::runtimeLogFolder(const QString &retroarchConfig, const QString &home) {
@@ -125,11 +129,12 @@ QString Launcher::emulatorFor(const QString &system) const {
     return info ? "RetroArch, " + Library::coreName(info->core) : QString();
 }
 
-void Launcher::startOnDisc(const QString &playlist, int index, const QString &discFile) {
-    if (m_paths.discRecords.isEmpty())
+void Launcher::startOnDisc(const QString &playlist, int index, const QString &discFile, const QString &system) {
+    const QString folder = system == "dreamcast" ? m_paths.dreamcastDiscRecords : m_paths.discRecords;
+    if (folder.isEmpty())
         return;
-    QDir().mkpath(m_paths.discRecords);
-    QSaveFile record(m_paths.discRecords + "/" + QFileInfo(playlist).completeBaseName() + ".ldci");
+    QDir().mkpath(folder);
+    QSaveFile record(folder + "/" + QFileInfo(playlist).completeBaseName() + ".ldci");
     const QJsonObject note{{"version", "1.0"}, {"image_index", index}, {"image_path", discFile}};
     if (record.open(QIODevice::WriteOnly))
         record.write(QJsonDocument(note).toJson()), record.commit();
@@ -244,7 +249,9 @@ LaunchPlan Launcher::plan(const QString &system, const QString &path, const Laun
         plan.problem = tr("RetroArch isn't installed.");
         return plan;
     }
-    const QString corePath = paths.coreDirectory + "/" + core + "_libretro.so";
+    const QString ownCore = paths.ownCores + "/" + core + "_libretro.so";
+    const QString corePath = !paths.ownCores.isEmpty() && QFileInfo::exists(ownCore)
+        ? ownCore : paths.coreDirectory + "/" + core + "_libretro.so";
     if (!QFileInfo::exists(corePath)) {
         plan.problem = tr("The emulator for this game is missing:\n%1").arg(corePath);
         return plan;
@@ -371,7 +378,7 @@ bool Launcher::launch(const QString &system, const QString &path) {
         emit runningChanged();
     });
 
-    connect(process, &QProcess::finished, this, [this, process, plan](int code, QProcess::ExitStatus status) {
+    connect(process, &QProcess::finished, this, [this, process, plan, system](int code, QProcess::ExitStatus status) {
         m_killTimer.stop();
         m_openedTimer.stop();
         m_minute.stop();
@@ -382,7 +389,12 @@ bool Launcher::launch(const QString &system, const QString &path) {
         }
         if (m_opened)
             countTime();
-        if (failed) {
+        if (failed && system == "dreamcast" && m_paths.pageSize > 4096 && status == QProcess::CrashExit
+            && !plan.arguments.value(2).startsWith(m_paths.ownCores)) {
+            // Packaged Flycast is built on 4K machines, and dies as a game boots here.
+            setError(tr("Flycast crashed. It was probably built for smaller memory pages than this machine's: "
+                        "bin/build-flycast, in Nook's source, builds one that fits."));
+        } else if (failed) {
             const QString tail = QString::fromUtf8(process->property("tail").toByteArray()).trimmed().right(400);
             setError(tail.isEmpty() ? tr("%1 closed right away.").arg(QFileInfo(plan.program).fileName())
                                     : tr("%1 closed right away:\n%2").arg(QFileInfo(plan.program).fileName(), tail));

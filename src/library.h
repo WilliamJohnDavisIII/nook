@@ -142,6 +142,9 @@ public:
     Q_INVOKABLE QVariantList peek(const QString &shelf, int limit) const;
     // The look of a system's boxes, for QML.
     Q_INVOKABLE QVariantMap look(const QString &system) const;
+    // A console's picture. kind is "" for the shelf, "small" for the rail, or
+    // "open" as it stands waiting for a game.
+    Q_INVOKABLE QString consoleArt(const QString &system, const QString &kind = {}) const;
     // The colour a cover has along its left edge, for the side of its box.
     Q_INVOKABLE QColor edgeColour(const QString &art) const;
     // Every system in a family (all of them, games or not), for the empty drawer.

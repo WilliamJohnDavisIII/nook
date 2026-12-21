@@ -20,6 +20,8 @@ Item {
         nds: { paper: "#eceef0", ink: "#17181b", mark: "NINTENDO DS" },
         gc: { paper: "#131316", ink: "#f0f0f2", mark: "GAMECUBE", cap: "#3d378f" },
         wii: { paper: "#f1f3f4", ink: "#6a727b", mark: "Wii" },
+        genesis: { paper: "#121214", ink: "#f2f2f2", mark: "SEGA GENESIS" },
+        dreamcast: { paper: "#eceef0", ink: "#26272b", mark: "Dreamcast", markInk: "#dd5a17" },
         ps1: { paper: "#101012", ink: "#f2f2f2", mark: "PlayStation" },
         ps2: { paper: "#0f1014", ink: "#eef1f6", mark: "PlayStation 2" },
         psp: { paper: "#141416", ink: "#f0f0f0", mark: "PSP" },

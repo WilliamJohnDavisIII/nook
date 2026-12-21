@@ -52,22 +52,26 @@ Item {
     readonly property bool cartridge: look.holds === "cart"
 
     // How each console takes a game. behind: it goes down behind the top edge.
-    // slot: into an opening part way down the drawing. lid: a disc laid flat on
-    // the round lid. edge: a disc turned on its side into an upright slit.
-    // Places are shares of the drawing's width and height.
+    // slot: into an opening part way down the picture. front: laid flat and slid
+    // in under the raised flap, whose edge is top. lid: a disc laid flat on the
+    // round lid. edge: a disc turned on its side into an upright slit. Places are
+    // shares of the picture's width and height, measured off the 3D models by
+    // art/consoles/render.mjs.
     readonly property var ways: ({
-        nes: { way: "behind", ratio: 200 / 480, x: 0.4, size: 0.24 },
-        snes: { way: "slot", ratio: 262 / 480, x: 0.5, y: 0.345, size: 0.25, rest: 0.3 },
-        n64: { way: "slot", ratio: 230 / 480, x: 0.5, y: 0.46, size: 0.26, rest: 0.42 },
-        gc: { way: "lid", ratio: 312 / 360, x: 172 / 360, y: 98 / 312, size: 0.45, flat: 28 / 82 },
-        wii: { way: "edge", ratio: 420 / 140, x: 66 / 140, y: 132 / 420, size: 184 / 140, thin: 0.035 },
-        gb: { way: "behind", ratio: 330 / 200, x: 0.5, size: 0.66 },
-        gbc: { way: "behind", ratio: 320 / 200, x: 0.5, size: 0.66 },
-        gba: { way: "behind", ratio: 200 / 420, x: 0.5, size: 0.34 },
-        nds: { way: "behind", ratio: 340 / 300, x: 0.5, size: 0.3 },
-        ps1: { way: "lid", ratio: 262 / 480, x: 192 / 480, y: 98 / 262, size: 0.56, flat: 52 / 138 },
-        ps2: { way: "edge", ratio: 396 / 260, x: 115 / 260, y: 127 / 396, size: 190 / 260, thin: 0.06 },
-        psp: { way: "behind", ratio: 200 / 480, x: 0.5, size: 0.24 }
+        nes: { way: "front", x: 0.3905, y: 0.7236, top: 0.4947, size: 0.466, flat: 0.3 },
+        snes: { way: "slot", x: 0.5, y: 0.271, size: 0.628, rest: 0.35 },
+        n64: { way: "slot", x: 0.5, y: 0.1814, size: 0.41, rest: 0.36 },
+        gc: { way: "lid", x: 0.5, y: 0.2498, size: 0.5, flat: 0.436 },
+        wii: { way: "edge", x: 0.1828, y: 0.3629, size: 0.761, thin: 0.03 },
+        gb: { way: "behind", x: 0.47, size: 0.6 },
+        gbc: { way: "behind", x: 0.469, size: 0.69 },
+        gba: { way: "behind", x: 0.494, size: 0.39 },
+        nds: { way: "behind", x: 0.5, size: 0.21 },
+        genesis: { way: "slot", x: 0.587, y: 0.183, size: 0.355, rest: 0.42 },
+        dreamcast: { way: "lid", x: 0.5, y: 0.253, size: 0.59, flat: 0.524 },
+        ps1: { way: "lid", x: 0.5, y: 0.2236, size: 0.42, flat: 0.389 },
+        ps2: { way: "edge", x: 0.6745, y: 0.3551, size: 0.649, thin: 0.035 },
+        psp: { way: "behind", x: 0.5, size: 0.37 }
     })
     readonly property var way: ways[system] || ways.snes
 
@@ -247,8 +251,8 @@ Item {
     readonly property real handY: cartridge ? boxTop - handHeight / 2 - 12 * unit : insideY
 
     // The console, all of them about as tall as each other so each is worth looking at.
-    readonly property real consoleWidth: Math.min(430 * unit, 250 * unit / way.ratio)
-    readonly property real consoleHeight: consoleWidth * way.ratio
+    readonly property real consoleWidth: Math.min(440 * unit, 290 * unit / look.openRatio)
+    readonly property real consoleHeight: consoleWidth * look.openRatio
     readonly property real consoleX: width / 2 + 300 * unit - consoleWidth / 2
     readonly property real consoleY: floorY - consoleHeight
 
@@ -258,10 +262,12 @@ Item {
     readonly property real slotX: consoleX + consoleWidth * way.x
     readonly property real overY: way.way === "behind" ? consoleY - fitHeight / 2 - 26 * unit
                                 : way.way === "slot" ? consoleY + consoleHeight * way.y - fitHeight / 2 - 60 * unit
+                                : way.way === "front" ? consoleY + consoleHeight * 1.02 - fitHeight * way.flat / 2
                                 : way.way === "lid" ? consoleY + consoleHeight * way.y - 120 * unit
                                 : consoleY + consoleHeight * way.y
     readonly property real inY: way.way === "behind" ? consoleY + fitHeight / 2 + consoleHeight * 0.06
                               : way.way === "slot" ? consoleY + consoleHeight * (way.y - way.rest) + fitHeight / 2
+                              : way.way === "front" ? consoleY + consoleHeight * way.y - fitHeight * way.flat / 2
                               : consoleY + consoleHeight * way.y
 
     opacity: 1 - dim
@@ -294,7 +300,7 @@ Item {
     Rectangle {
         anchors.horizontalCenter: machine.horizontalCenter
         y: ritual.floorY - height / 2
-        width: machine.width * 0.96
+        width: machine.width * ritual.look.footprint
         height: 18 * ritual.unit
         radius: height / 2
         color: "black"
@@ -311,7 +317,7 @@ Item {
         width: ritual.consoleWidth
         height: ritual.consoleHeight
         opacity: ritual.put
-        source: "qrc:/consoles/" + ritual.system + (["snes", "n64"].includes(ritual.system) ? "-empty" : "") + ".svg"
+        source: library.consoleArt(ritual.system, "open")
         sourceSize: Qt.size(Math.ceil(width * 2), Math.ceil(height * 2))
         smooth: true
         mipmap: true
@@ -327,10 +333,11 @@ Item {
         clip: true
         readonly property bool boxed: ritual.travel === 0
         x: boxed && !ritual.cartridge ? ritual.boxRight - ritual.unit : 0
+        y: ritual.way.way === "front" && ritual.travel === 1 ? ritual.consoleY + ritual.consoleHeight * ritual.way.top : 0
         width: ritual.width - x
         height: boxed && ritual.cartridge ? ritual.boxTop + 3 * ritual.unit
               : ritual.way.way === "slot" && ritual.travel === 1 ? ritual.consoleY + ritual.consoleHeight * ritual.way.y
-              : ritual.height
+              : ritual.height - y
 
         Item {
             id: thing
@@ -344,12 +351,13 @@ Item {
                              ritual.inY, ritual.enter)
                 : ritual.mix(ritual.insideY, ritual.handY, ritual.out)
             readonly property real sideways: ritual.way.way === "edge" ? ritual.mix(1, ritual.way.thin / ritual.way.size, ritual.enter) : 1
-            readonly property real flat: ritual.way.way === "lid" ? ritual.mix(1, ritual.way.flat, Math.max(ritual.enter, (along - 0.5) * 0.8)) : 1
+            readonly property real flat: ritual.way.way === "lid" ? ritual.mix(1, ritual.way.flat, Math.max(ritual.enter, (along - 0.5) * 0.8))
+                                       : ritual.way.way === "front" ? ritual.mix(1, ritual.way.flat, Math.max(0, along * 1.6 - 0.6)) : 1
 
             width: ritual.handWidth
             height: ritual.handHeight
             x: centreX - width / 2 - view.x
-            y: centreY - height / 2
+            y: centreY - height / 2 - view.y
             scale: ritual.mix(1, ritual.fit, along)
             rotation: ritual.cartridge ? Math.sin(along * Math.PI) * 7 + shiver : 0
             // A disc is gone once it's in: the slit takes it, or the lid closes.
@@ -374,6 +382,8 @@ Item {
                 art: ritual.art
                 title: ritual.title
                 hue: ritual.hue
+                // Going in at the front, they're on the far side.
+                contacts: ritual.way.way === "front" ? Math.max(0, 1 - thing.along * 2) : 1
             }
             PrintedDisc {
                 anchors.fill: parent

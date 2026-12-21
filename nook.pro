@@ -31,3 +31,5 @@ SOURCES += \
     src/translator.cpp
 
 RESOURCES += src/resources.qrc
+# Nearly all of it is pictures, packed already.
+QMAKE_RESOURCE_FLAGS += -no-compress

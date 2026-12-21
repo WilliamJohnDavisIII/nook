@@ -79,6 +79,64 @@ private slots:
         QCOMPARE(games.size(), 7);
     }
 
+    void discsInFoldersOfTheirOwnAreStillASet()
+    {
+        const QStringList discs{"/g/Saga (Disc 1)/Saga (Disc 1).cue", "/g/Saga (Disc 2)/Saga (Disc 2).cue"};
+        QVERIFY(Library::groupDiscs(discs + QStringList{"/g/Other (Disc 2)/Other (Disc 2).cue"}).contains(discs));
+        // Nothing else in the way of folders is looked through.
+        QCOMPARE(Library::groupDiscs({"/g/One/Saga (Disc 1).cue", "/g/Two/Saga (Disc 2).cue"}).size(), 2);
+    }
+
+    void segaGamesAreFoundAndStartOnAnyDisc()
+    {
+        QTemporaryDir games, state;
+        for (const char *disc : {"1", "2"}) {
+            const QString name = QStringLiteral("Skies (Disc %1)").arg(QLatin1String(disc));
+            QDir(games.path()).mkpath("roms/dreamcast/" + name);
+            write(games.filePath("roms/dreamcast/" + name + "/" + name + ".cue"), ("FILE \"" + name + " (Track 1).bin\" BINARY\n").toUtf8());
+            write(games.filePath("roms/dreamcast/" + name + "/" + name + " (Track 1).bin"), "x");
+        }
+        QDir(games.path()).mkpath("roms/genesis");
+        write(games.filePath("roms/genesis/Force.md"), "x");
+        // A disc image's tracks aren't games, and nor is an arcade zip.
+        write(games.filePath("roms/dreamcast/track03.bin"), "x");
+        write(games.filePath("roms/dreamcast/arcade.zip"), "x");
+        Library library(games.path(), state.filePath("s.ini"));
+        QCOMPARE(library.shelfOrder(), (QStringList{"genesis", "dreamcast"}));
+        library.setShelf("dreamcast");
+        QCOMPARE(library.rowCount(), 1);
+        const QVariantMap game = library.gameAt(0);
+        QCOMPARE(game.value("title").toString(), QString("Skies"));
+        QCOMPARE(game.value("discs").toInt(), 2);
+        // The list keeps its order whichever disc it starts on.
+        QFile playlist(library.launchPathFor(game.value("path").toString(), 1));
+        QVERIFY(playlist.open(QIODevice::ReadOnly));
+        QVERIFY(playlist.readLine().contains("(Disc 1)"));
+
+        QTemporaryDir saves;
+        LaunchPaths paths;
+        paths.dreamcastDiscRecords = saves.path();
+        Launcher(paths).startOnDisc("/state/Skies.m3u", 1, "/g/Skies (Disc 2).cue", "dreamcast");
+        QVERIFY(QFile::exists(saves.filePath("Skies.ldci")));
+    }
+
+    void aCoreBuiltHereIsUsedFirst()
+    {
+        QTemporaryDir root;
+        QDir(root.path()).mkpath("system");
+        QDir(root.path()).mkpath("own");
+        write(root.filePath("system/flycast_libretro.so"), "x");
+        write(root.filePath("game.cdi"), "x");
+        LaunchPaths paths;
+        paths.gamesRoot = root.path();
+        paths.retroarch = "/usr/bin/retroarch";
+        paths.coreDirectory = root.filePath("system");
+        paths.ownCores = root.filePath("own");
+        QCOMPARE(Launcher::plan("dreamcast", root.filePath("game.cdi"), paths).arguments.value(2), root.filePath("system/flycast_libretro.so"));
+        write(root.filePath("own/flycast_libretro.so"), "x");
+        QCOMPARE(Launcher::plan("dreamcast", root.filePath("game.cdi"), paths).arguments.value(2), root.filePath("own/flycast_libretro.so"));
+    }
+
     void aDiscSetIsOneGameThatBootsAnyDisc()
     {
         QTemporaryDir games, state;
@@ -371,14 +429,29 @@ private slots:
     {
         QTemporaryDir games, state;
         Library library(games.path(), state.filePath("s.ini"));
-        QCOMPARE(Library::systems().size(), 12);
+        QCOMPARE(Library::systems().size(), 14);
         for (const auto &system : Library::systems()) {
             QVERIFY2(!library.look(system.id)["form"].toString().isEmpty(), qPrintable(system.id));
             QVERIFY2(!system.thumbnailSystem.isEmpty(), qPrintable(system.id));
             QVERIFY2(!library.familyOf(system.id).isEmpty(), qPrintable(system.id));
-            QVERIFY2(QFile::exists(QStringLiteral(NOOK_SOURCE "/consoles/%1.svg").arg(system.id)), qPrintable(system.id));
+            // Every picture it can ask for is there, in the resources, and the shape it's said to be.
+            QFile resources(QStringLiteral(NOOK_SOURCE "/resources.qrc"));
+            QVERIFY(resources.open(QIODevice::ReadOnly));
+            const QByteArray listed = resources.readAll();
+            for (const char *kind : {"", "small", "open"}) {
+                const QString art = library.consoleArt(system.id, kind).mid(5);
+                const QImage picture(QStringLiteral(NOOK_SOURCE "/") + art);
+                QVERIFY2(!picture.isNull(), qPrintable(art));
+                QVERIFY2(listed.contains(QString("<file alias=\"%1\">%1</file>").arg(art).toUtf8()), qPrintable(art));
+                if (qstrcmp(kind, "small") == 0)
+                    continue;
+                const double ratio = library.look(system.id)[qstrcmp(kind, "open") == 0 ? "openRatio" : "consoleRatio"].toDouble();
+                QVERIFY2(qAbs(ratio - double(picture.height()) / picture.width()) < 0.002, qPrintable(art));
+            }
         }
-        QCOMPARE(library.lineup("").size(), 12);
+        QCOMPARE(library.consoleArt("nope"), QString());
+        QCOMPARE(library.lineup("").size(), 14);
+        QCOMPARE(library.lineup("sega").size(), 2);
         QCOMPARE(library.lineup("handheld").size(), 4);
         QCOMPARE(Library::systemById("wii")->thumbnailSystem, QString("Nintendo - Wii"));
         QCOMPARE(Library::systemById("psp")->thumbnailSystem, QString("Sony - PlayStation Portable"));
@@ -391,7 +464,7 @@ private slots:
         QDir(root.path()).mkpath("bios/ps2");
         QDir(root.path()).mkpath("bios/dolphin-emu/Sys");
         for (const char *core : {"snes9x", "mednafen_psx_hw", "dolphin", "mesen", "parallel_n64", "gambatte", "mgba",
-                                 "melonds", "ppsspp"})
+                                 "melonds", "ppsspp", "genesis_plus_gx", "flycast"})
             write(root.filePath(QStringLiteral("cores/%1_libretro.so").arg(QLatin1String(core))), "x");
         write(root.filePath("bios/scph5501.bin"), "x");
         write(root.filePath("bios/ps2/bios.bin"), QByteArray(4 * 1024 * 1024, 'x'));
@@ -421,7 +494,7 @@ private slots:
 
         const QList<QPair<QString, QString>> cores{{"nes", "mesen"},     {"n64", "parallel_n64"}, {"gb", "gambatte"},
                                                    {"gbc", "gambatte"},  {"gba", "mgba"},             {"nds", "melonds"},
-                                                   {"psp", "ppsspp"}};
+                                                   {"psp", "ppsspp"},    {"genesis", "genesis_plus_gx"},  {"dreamcast", "flycast"}};
         for (const auto &[system, core] : cores) {
             const auto plan = Launcher::plan(system, game, paths);
             QVERIFY2(plan.problem.isEmpty(), qPrintable(system + ": " + plan.problem));
@@ -934,6 +1007,7 @@ private slots:
             {"wii", "Nintendo_-_Wii"},                           {"gb", "Nintendo_-_Game_Boy"},
             {"gbc", "Nintendo_-_Game_Boy_Color"},                {"gba", "Nintendo_-_Game_Boy_Advance"},
             {"nds", "Nintendo_-_Nintendo_DS"},                   {"ps1", "Sony_-_PlayStation"},
+            {"genesis", "Sega_-_Mega_Drive_-_Genesis"},          {"dreamcast", "Sega_-_Dreamcast"},
             {"ps2", "Sony_-_PlayStation_2"},                     {"psp", "Sony_-_PlayStation_Portable"}};
         QCOMPARE(repos.size(), Library::systems().size());
         for (const auto &system : Library::systems())

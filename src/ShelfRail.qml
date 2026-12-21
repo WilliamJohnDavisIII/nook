@@ -49,7 +49,7 @@ Item {
                         anchors.centerIn: parent
                         width: 50 * rail.unit
                         height: 30 * rail.unit
-                        source: visible ? "qrc:/consoles/" + entry.modelData.id + ".svg" : ""
+                        source: library.consoleArt(entry.modelData.id, "small")
                         sourceSize.height: Math.ceil(30 * rail.unit * 2.6)
                         fillMode: Image.PreserveAspectFit
                         smooth: true

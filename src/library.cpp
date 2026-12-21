@@ -62,6 +62,15 @@ QStringList referencedFiles(const QString &path) {
     return found;
 }
 
+const QRegularExpression &discTag();
+
+// The folder a disc's set lives in. Discs often come each in a folder of their
+// own, named after the disc, so that one doesn't count.
+QString setFolder(const QFileInfo &disc) {
+    const QFileInfo folder(disc.absolutePath());
+    return folder.fileName().contains(discTag()) ? folder.absolutePath() : disc.absolutePath();
+}
+
 const QRegularExpression &discTag() {
     static const QRegularExpression tag(R"(\s*\((?:Disc|Disk)\s*([0-9]+)[^\)]*\))", QRegularExpression::CaseInsensitiveOption);
     return tag;
@@ -94,6 +103,12 @@ const QList<SystemInfo> &Library::systems() {
          handheldBox},
         {"nds", "DS", "handheld", {"nds", "zip", "7z"}, "Nintendo - Nintendo DS", "melonds", false, false,
          {"ds-case", 0.88, 0.12, 0.11, 0, {}}},
+        // The box is a deep plastic clamshell. "bin" is a common name for a dump.
+        {"genesis", "Genesis", "sega", {"md", "gen", "smd", "68k", "bin", "zip", "7z"}, "Sega - Mega Drive - Genesis",
+         "genesis_plus_gx", false, false, {"keep", 0.71, 0.19, 0.11, 0, {}}},
+        // No zip: Flycast takes those for arcade games.
+        {"dreamcast", "Dreamcast", "sega", {"gdi", "chd", "cdi", "cue", "m3u"}, "Sega - Dreamcast", "flycast", true,
+         false, {"jewel", 1.0, 0.08, 0.11, 0.88, "silver"}},
         {"ps1", "PS1", "playstation", {"cue", "toc", "m3u", "ccd", "pbp", "chd"}, "Sony - PlayStation",
          "mednafen_psx_hw", true, false, {"jewel", 1.0, 0.07, 0.11, 0.88, "black"}},
         {"ps2", "PS2", "playstation", {"iso", "chd", "cso", "zso", "cue", "bin", "mdf", "nrg", "gz"},
@@ -109,6 +124,7 @@ const QList<FamilyInfo> &Library::families() {
     static const QList<FamilyInfo> list{
         {"nintendo", "Nintendo"},
         {"handheld", "Game Boy & DS"},
+        {"sega", "Sega"},
         {"playstation", "PlayStation"},
     };
     return list;
@@ -235,7 +251,7 @@ QList<QStringList> Library::groupDiscs(const QStringList &files) {
         }
         QString name = info.completeBaseName();
         name.remove(discTag());
-        const QString key = info.absolutePath() + "/" + name.toCaseFolded();
+        const QString key = setFolder(info) + "/" + name.toCaseFolded();
         // Two copies of one disc, say an .iso and an .rvz, aren't a set.
         if (sets[key].contains(match.captured(1).toInt()))
             unclear.insert(key);
@@ -247,7 +263,7 @@ QList<QStringList> Library::groupDiscs(const QStringList &files) {
             continue;
         QString name = info.completeBaseName();
         name.remove(discTag());
-        const QString key = info.absolutePath() + "/" + name.toCaseFolded();
+        const QString key = setFolder(info) + "/" + name.toCaseFolded();
         if (unclear.contains(key) || sets.value(key).size() < 2)
             games << QStringList{path};
     }
@@ -408,13 +424,20 @@ QList<int> Library::gamesOn(const QString &shelf) const {
     return found;
 }
 
+// What a console answers to in a search. Sega's go by their maker too, and the
+// Genesis by the name it had everywhere else.
+static QString searchName(const SystemInfo &system) {
+    return system.label + " " + system.id + (system.family == "sega" ? " sega" : "")
+        + (system.id == "genesis" ? " mega drive megadrive" : "");
+}
+
 QList<int> Library::searchMatches() const {
     QList<int> found;
     if (m_search.trimmed().isEmpty())
         return found;
     for (int i = 0; i < m_all.size(); ++i) {
         const auto *system = systemById(m_all[i].system);
-        if (matches(m_search, m_all[i].title, system ? system->label + " " + system->id : m_all[i].system))
+        if (matches(m_search, m_all[i].title, system ? searchName(*system) : m_all[i].system))
             found << i;
     }
     // By title, and by place in the library where titles tie, so the order
@@ -479,7 +502,7 @@ QVariantList Library::searchConsoles() const {
         return result;
     for (const auto &id : shelfOrder()) {
         const auto *system = systemById(id);
-        if (system && matches(m_search, system->label + " " + system->id, QString()))
+        if (system && matches(m_search, searchName(*system), QString()))
             result << QVariantMap{{"id", id}, {"label", system->label}, {"count", countFor(id)}};
     }
     return result;
@@ -654,17 +677,44 @@ QVariantList Library::peek(const QString &shelf, int limit) const {
     return result;
 }
 
+// The ones a game stands in, or that open for it, have a second picture without it.
+static bool hasOpenPicture(const QString &id) { return id == "nes" || id == "snes" || id == "n64" || id == "genesis"; }
+
+// Height over width of each console's picture, as art/consoles/render.mjs prints it.
+static double consoleRatio(const QString &id, bool open) {
+    static const QHash<QString, double> ratios{
+        {"dreamcast", 0.7316}, {"genesis-empty", 0.4405}, {"genesis", 0.6033},
+        {"gba", 0.5761}, {"gbc", 1.6737}, {"gb", 1.6121}, {"gc", 1.0682},
+        {"n64-empty", 0.4698}, {"n64", 0.5700}, {"nds", 0.8628}, {"nes-empty", 0.5373},
+        {"nes", 0.5373}, {"ps1", 0.4240}, {"ps2", 1.6841}, {"psp", 0.4441},
+        {"snes-empty", 0.7069}, {"snes", 0.7892}, {"wii", 1.1628}};
+    return ratios.value(open && hasOpenPicture(id) ? id + "-empty" : id, 0.6);
+}
+
+QString Library::consoleArt(const QString &id, const QString &kind) const {
+    if (!systemById(id))
+        return {};
+    const QString name = kind == "small" ? "small/" + id : kind == "open" && hasOpenPicture(id) ? id + "-empty" : id;
+    return "qrc:/consoles/" + name + ".png";
+}
+
 QVariantMap Library::look(const QString &id) const {
     const auto *system = systemById(id);
     const SystemLook look = system ? system->look : SystemLook{"keep", 0.72, 0.1, 0.11, 0.88, "silver"};
     // How wide each console's drawing stands, against the others, so a Game Boy
     // is small beside a PS1 wherever consoles are drawn.
-    static const QHash<QString, int> consoleWidths{{"nes", 300}, {"snes", 300}, {"n64", 290}, {"gc", 215},
-                                                   {"wii", 74},  {"gb", 104},   {"gbc", 100}, {"gba", 210},
-                                                   {"nds", 160}, {"ps1", 300},  {"ps2", 150}, {"psp", 250}};
+    static const QHash<QString, int> consoleWidths{{"nes", 300}, {"snes", 296}, {"n64", 300}, {"gc", 200},
+                                                   {"wii", 188}, {"gb", 102},   {"gbc", 94},  {"gba", 188},
+                                                   {"nds", 172}, {"ps1", 300},  {"ps2", 134}, {"psp", 216},
+                                                   {"genesis", 300}, {"dreamcast", 236}};
+    static const QHash<QString, double> footprints{{"gba", 0.6}, {"psp", 0.66}, {"gbc", 0.84}, {"gb", 0.88}, {"nes", 0.88},
+                                                    {"genesis", 0.92}, {"dreamcast", 0.86}};
     return {{"form", look.form},          {"coverAspect", look.coverAspect}, {"thickness", look.thickness},
             {"gloss", look.gloss},        {"discSize", look.discSize},       {"disc", look.disc},
             {"consoleWidth", consoleWidths.value(id, 200)},
+            // How much of its width meets the shelf, for its shadow.
+            {"footprint", footprints.value(id, 0.96)},
+            {"consoleRatio", consoleRatio(id, false)}, {"openRatio", consoleRatio(id, true)},
             {"holds", look.disc.isEmpty() ? "cart" : look.disc == "umd" ? "umd" : "disc"}};
 }
 
@@ -779,7 +829,8 @@ QString Library::launchPathFor(const QString &path, int disc) const {
             return game.discs[chosen];
 
         QStringList order = game.discs;
-        if (game.system != "ps1")
+        // These start on a disc by RetroArch's own note, keeping the order.
+        if (game.system != "ps1" && game.system != "dreamcast")
             std::rotate(order.begin(), order.begin() + chosen, order.end());
         if (path.endsWith(".m3u", Qt::CaseInsensitive) && order == game.discs)
             return path;
@@ -865,7 +916,8 @@ QString Library::coreName(const QString &core) {
                                                {"parallel_n64", "ParaLLEl N64"}, {"gambatte", "Gambatte"},
                                                {"mgba", "mGBA"},         {"melonds", "melonDS"},
                                                {"mednafen_psx_hw", "Beetle PSX HW"}, {"ppsspp", "PPSSPP"},
-                                               {"dolphin", "Dolphin"}};
+                                               {"dolphin", "Dolphin"},   {"genesis_plus_gx", "Genesis Plus GX"},
+                                               {"flycast", "Flycast"}};
     return names.value(core, core);
 }
 

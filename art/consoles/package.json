@@ -1,0 +1,9 @@
+{
+  "name": "nook-console-renders",
+  "private": true,
+  "type": "module",
+  "description": "Models and studio for Nook's console pictures. Only needed to render them again.",
+  "dependencies": {
+    "puppeteer-core": "26.3.0"
+  }
+}

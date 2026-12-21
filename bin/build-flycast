@@ -1,0 +1,25 @@
+#!/bin/sh
+# Builds the Dreamcast emulator, Flycast, for this machine's memory pages. The
+# packaged one is built on machines with 4K pages, and crashes as a game boots on
+# those with 16K, Apple Silicon among them. Nook uses this one first. Needs git,
+# cmake and ninja, and a few minutes.
+set -eu
+
+COMMIT=e88b0ced2243
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+SOURCE="$ROOT/build/flycast"
+CORES="${XDG_DATA_HOME:-$HOME/.local/share}/nook/cores"
+
+[ -d "$SOURCE/.git" ] || git clone --filter=blob:none --no-checkout https://github.com/flyinghead/flycast.git "$SOURCE"
+cd "$SOURCE"
+git checkout -q "$COMMIT"
+for part in glslang Vulkan-Headers VulkanMemoryAllocator xbyak asio libchdr tinygettext; do
+    git submodule update --init --depth 1 "core/deps/$part"
+done
+git -C core/deps/tinygettext submodule update --init
+
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DLIBRETRO=ON
+cmake --build build
+
+install -Dm755 build/flycast_libretro.so "$CORES/flycast_libretro.so"
+echo "Built $CORES/flycast_libretro.so for $(getconf PAGESIZE)-byte pages"

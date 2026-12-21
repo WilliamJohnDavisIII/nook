@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
+import QtQuick.Effects
 import QtMultimedia
 
 ApplicationWindow {
@@ -233,8 +234,8 @@ ApplicationWindow {
             return
         }
         const file = library.launchPathFor(game.path, playingDisc)
-        if (playingDisc >= 0 && game.system === "ps1")
-            launcher.startOnDisc(file, playingDisc, game.discFiles[playingDisc])
+        if (playingDisc >= 0 && ["ps1", "dreamcast"].includes(game.system))
+            launcher.startOnDisc(file, playingDisc, game.discFiles[playingDisc], game.system)
         if (!launcher.launch(game.system, file)) {
             launching = false
             ritual.comeBack()
@@ -890,7 +891,7 @@ ApplicationWindow {
                                 anchors.verticalCenter: parent.verticalCenter
                                 height: 34 * win.u
                                 width: implicitHeight > 0 ? height * implicitWidth / implicitHeight : height
-                                source: "qrc:/consoles/" + modelData.id + ".svg"
+                                source: library.consoleArt(modelData.id)
                                 sourceSize.height: Math.ceil(68 * win.u)
                                 smooth: true
                                 mipmap: true
@@ -987,19 +988,31 @@ ApplicationWindow {
                     readonly property string system: library.shelf === "recent" || library.shelf === "favourites" || win.searching ? "" : library.shelf
                     width: system === "" ? 0 : Math.max(bookend.width + 90 * win.u, 0)
                     height: shelf.height
+                    Rectangle {
+                        visible: bookend.visible
+                        anchors.horizontalCenter: bookend.horizontalCenter
+                        y: parent.height - height / 2
+                        width: bookend.width * (parent.system === "" ? 0 : library.look(parent.system).footprint)
+                        height: 16 * win.u
+                        radius: height / 2
+                        color: "black"
+                        opacity: (theme.dark ? 0.55 : 0.24) * bookend.opacity
+                        layer.enabled: true
+                        layer.effect: MultiEffect { blurEnabled: true; blur: 0.7; blurMax: 20 }
+                    }
                     Image {
                         id: bookend
                         visible: parent.system !== ""
-                        source: parent.system === "" ? "" : "qrc:/consoles/" + parent.system + ".svg"
+                        source: library.consoleArt(parent.system)
                         anchors.bottom: parent.bottom
                         x: 40 * win.u
-                        width: (parent.system === "" ? 0 : library.look(parent.system).consoleWidth) * 0.62 * win.u
+                        width: (parent.system === "" ? 0 : library.look(parent.system).consoleWidth) * 0.78 * win.u
                         height: implicitWidth > 0 ? width * implicitHeight / implicitWidth : 0
                         sourceSize.width: Math.ceil(width * 2)
                         fillMode: Image.PreserveAspectFit
                         smooth: true
                         mipmap: true
-                        opacity: (win.loading ? 0 : win.inHand ? 0.12 : 0.9) * clear
+                        opacity: (win.loading ? 0 : win.inHand ? 0.12 : 1) * clear
                         // Gone before it would reach the rail, like the boxes.
                         readonly property real clear: Math.max(0, Math.min(1, (parent.x + x - shelf.contentX - 150 * win.u) / (90 * win.u)))
                         Behavior on opacity { enabled: !win.still; NumberAnimation { duration: 280 } }
@@ -1193,7 +1206,8 @@ ApplicationWindow {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
-                    text: qsTr("Put your games in %1, one folder per system: nes, snes, n64, gc, wii, gb, gbc, gba, nds, ps1, ps2 and psp. They'll appear here on their own.").arg(library.romsPath)
+                    text: qsTr("Put your games in %1, one folder per system: %2 and %3. They'll appear here on their own.").arg(library.romsPath)
+                        .arg(library.lineup("").slice(0, -1).map(c => c.id).join(", ")).arg(library.lineup("").slice(-1)[0].id)
                     color: theme.foreground
                     opacity: 0.66
                     font.pixelSize: Math.round(19 * win.u)

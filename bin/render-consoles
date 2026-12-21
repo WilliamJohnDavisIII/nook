@@ -1,0 +1,10 @@
+#!/bin/sh
+# Renders the console pictures in src/consoles/ again from the models in
+# art/consoles/models/. Needs Node, Chromium, rsvg-convert and ImageMagick, and
+# a few minutes of the graphics card. Name some to do only those: snes n64
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+cd "$ROOT/art/consoles"
+[ -d node_modules ] || npm ci --ignore-scripts
+exec node render.mjs --spp 420 --width 1120 "$@"

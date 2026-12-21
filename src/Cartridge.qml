@@ -8,6 +8,7 @@ Item {
     property string art: ""
     property string title: ""
     property int hue: 200
+    property real contacts: 1
 
     readonly property var shapes: ({
         nes: { aspect: 0.9, body: "#8b8a88", label: [0.3, 0.05, 0.62, 0.66], corner: 0.015, top: 0.015 },
@@ -16,7 +17,8 @@ Item {
         gb: { aspect: 0.88, body: "#a9a8a4", label: [0.13, 0.26, 0.74, 0.56], corner: 0.03, top: 0.03 },
         gbc: { aspect: 0.88, body: "#3b3a44", label: [0.13, 0.26, 0.74, 0.56], corner: 0.03, top: 0.03 },
         gba: { aspect: 1.62, body: "#4b4a55", label: [0.1, 0.2, 0.8, 0.6], corner: 0.04, top: 0.06 },
-        nds: { aspect: 0.94, body: "#29292e", label: [0.1, 0.12, 0.8, 0.62], corner: 0.04, top: 0.04 }
+        nds: { aspect: 0.94, body: "#29292e", label: [0.1, 0.12, 0.8, 0.62], corner: 0.04, top: 0.04 },
+        genesis: { aspect: 1.26, body: "#26262a", label: [0.06, 0.1, 0.88, 0.6], corner: 0.02, top: 0.12 }
     })
     readonly property var shape: shapes[system] || shapes.snes
     readonly property real aspect: shape.aspect
@@ -28,6 +30,7 @@ Item {
         width: parent.width * 0.76
         height: parent.height * 0.07
         color: "#2c4a3a"
+        opacity: cart.contacts
         Row {
             anchors.fill: parent
             anchors.leftMargin: parent.width * 0.03
