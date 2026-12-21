@@ -2,13 +2,13 @@
 
 **A calm little drawer for your retro games.**
 
-Twelve systems in one bookcase, from the NES to the PSP, driven from the couch with a controller, wearing your Omarchy theme. Pick a box, press A, and the game slides out of it and into its console. Leave the game and the drawer is right where you left it.
+Fourteen systems in one bookcase, from the NES to the PSP, driven from the couch with a controller, wearing your Omarchy theme. Pick a box, press A, and the game slides out of it and into its console. Leave the game and the drawer is right where you left it.
 
 ![Metroid Prime standing on the Nook shelf, in the Tokyo Night theme](docs/hero.png)
 
 ## What it's like
 
-- **Real boxes on a real shelf.** Every game is a 3D box with its cover on the front and its title down the side, on the stock that console's boxes came in. SNES and N64 boxes are deep cardboard, PS1 games are slim shiny jewel cases, PSP games come in tall slim UMD cases.
+- **Real boxes on a real shelf.** Every game is a 3D box with its cover on the front and its title down the side, on the stock that console's boxes came in. SNES and N64 boxes are deep cardboard, Genesis games come in thick plastic clamshells, PS1 games are slim shiny jewel cases, PSP games come in tall slim UMD cases.
 - **Load it like you mean it.** Press play and the cartridge comes out of its box and goes into its own console: into the SNES's slot, under the PlayStation's lid, into the Wii's slit. Keep holding and you can blow the dust off first, or turn a disc over to look for scratches. Press again to skip it all.
 - **Pick up a box.** Turn it over for a card with how long you've played it, when you last did, and its discs.
 - **Sealed until you play it.** Games you've never opened are still in their wrap, and it peels off the first time you load one. Favourites get a tab above the box and a shelf of their own.
@@ -26,11 +26,15 @@ Twelve systems in one bookcase, from the NES to the PSP, driven from the couch w
 | ![Castlevania: Symphony of the Night on the shelf, in Tokyo Night](docs/symphony.png) | ![Final Fantasy IX on the shelf, in Catppuccin Latte](docs/latte.png) |
 | ![The PS1 shelf, in Gruvbox](docs/gruvbox.png) | ![Deus Ex on the PS2 shelf, in Catppuccin Latte](docs/ps2.png) |
 
-![The GBA shelf, with the Game Boy Color shelf peeking in above, the DS shelf below, and the rail of consoles on the left](docs/bookcase.png)
+![The Genesis shelf, with the DS shelf peeking in above, the Dreamcast shelf below, and the rail of consoles on the left](docs/bookcase.png)
 
 ![Searching for "metal": Metal Gear games from the PS1, Game Boy Color and PSP on one shelf](docs/search.png)
 
 ![Chrono Trigger going into the SNES, with its box beside it](docs/loading.png)
+
+![Skies of Arcadia on the Dreamcast shelf, with its two discs peeking out, in Tokyo Night](docs/dreamcast.png)
+
+![All fourteen consoles Nook plays, rendered from 3D models made for it](docs/consoles.png)
 
 Nothing here yet? Every console Nook plays stands in the empty drawer, grouped by family. Choose one to see which folder its games go in.
 
@@ -71,6 +75,8 @@ Nook doesn't come with any games or BIOS files. Bring your own:
 │   ├── gbc/       .gbc .zip .7z
 │   ├── gba/       .gba .zip .7z
 │   ├── nds/       .nds .zip .7z
+│   ├── genesis/   .md .gen .smd .68k .bin .zip .7z
+│   ├── dreamcast/ .gdi .chd .cdi .cue .m3u
 │   ├── ps1/       .cue .chd .m3u .pbp .ccd .toc
 │   ├── ps2/       .iso .chd .cso .zso .cue .bin .mdf .nrg .gz
 │   └── psp/       .iso .cso .pbp .chd
@@ -78,14 +84,15 @@ Nook doesn't come with any games or BIOS files. Bring your own:
 │   ├── scph5501.bin     PS1 (or scph5500, scph5502)
 │   ├── ps2/             any PS2 BIOS, unzipped
 │   ├── PPSSPP/          PSP: a link to /usr/share/ppsspp/assets (see below)
+│   ├── dc/              Dreamcast: dc_boot.bin (optional), and its memory cards
 │   └── disksys.rom      Famicom Disk System games only (optional)
 ├── art/<system>/        your own covers (optional)
 └── music/               ambient music (optional)
 ```
 
-A game with its discs in a `.m3u`, or its tracks in a `.cue`, shows up once. So do games on disc systems with loose files named `(Disc 1)`, `(Disc 2)` in one folder. Cartridge systems never group files, so the two sides of a Famicom Disk System game stay as they are.
+A game with its discs in a `.m3u`, or its tracks in a `.cue`, shows up once. So do games on disc systems with loose files named `(Disc 1)`, `(Disc 2)` in one folder, or each in a folder of its own with the same name. Cartridge systems never group files, so the two sides of a Famicom Disk System game stay as they are.
 
-DS and GBA games need no BIOS: melonDS and mGBA bring their own.
+DS, GBA, Genesis and Dreamcast games need no BIOS. For Dreamcast, a real `dc_boot.bin` plays a few more games than Flycast's stand-in.
 
 ### Games on more than one disc
 
@@ -97,10 +104,11 @@ The discs peek out from behind the case when you land on the game. Press Play to
 |---|---|---|
 | GameCube | Dolphin changes it for you | Shared |
 | PS1 | Change it in RetroArch's menu: Home, then Disc Control | Shared, one memory card per game |
+| Dreamcast | The same: Home, then Disc Control | Shared, on one memory card for every game |
 | PS2 | ARMSX2 can't swap from here: save, leave, and boot the next disc | Shared |
 | PSP | Leave, then boot the next disc from the case | Shared |
 
-Nook keeps playlists for loose discs in `~/.local/state/nook/`. To boot a PS1 game on a chosen disc, it updates RetroArch's own last-disc note, the `.ldci` file beside your saves. It never touches the saves themselves.
+Nook keeps playlists for loose discs in `~/.local/state/nook/`. To boot a PS1 or Dreamcast game on a chosen disc, it updates RetroArch's own last-disc note, the `.ldci` file beside your saves. It never touches the saves themselves.
 
 ## The emulators
 
@@ -116,11 +124,15 @@ Nook keeps playlists for loose discs in `~/.local/state/nook/`. To boot a PS1 ga
 | Game Boy, Game Boy Color | RetroArch, `gambatte` | `pacman -S libretro-gambatte` | Working |
 | GBA | RetroArch, `mgba` | `pacman -S libretro-mgba` | Working |
 | DS | RetroArch, `melonds` | `pacman -S libretro-melonds` | Boots |
+| Genesis | RetroArch, `genesis_plus_gx` | `pacman -S libretro-genesis-plus-gx` | Working |
+| Dreamcast | RetroArch, `flycast` | `pacman -S libretro-flycast`, or `bin/build-flycast` on 16K pages (see below) | Working, with the build made here |
 | PSP | RetroArch, `ppsspp` | `pacman -S libretro-ppsspp` | Boots |
 
 **GameCube on Apple Silicon:** RetroArch's Dolphin core crashes at startup here because its Vulkan renderer fails, and this RetroArch build has no desktop OpenGL to fall back on, so install standalone Dolphin, which Nook prefers when it's there. On other machines, the core needs Dolphin's `Sys` folder at `~/Games/bios/dolphin-emu/Sys`.
 
 **N64 on Apple Silicon:** the usual N64 drawing asks for desktop OpenGL, which RetroArch on ARM Linux doesn't have, and the N64 CPU recompiler crashes on Asahi's 16K memory pages. So before an N64 game, Nook sets three options in `~/.config/retroarch/config/ParaLLEl N64/ParaLLEl N64.opt`: Vulkan drawing (ParaLLEl) for graphics and RSP, and the cached interpreter for the CPU on 16K pages. It only changes options that are unset or still on the core's defaults, and keeps the original file as `.before-nook`.
+
+**Dreamcast on Apple Silicon:** the packaged Flycast is built for 4K memory pages and crashes as a game boots on Asahi's 16K ones. `bin/build-flycast` builds the same emulator for your machine and puts it in `~/.local/share/nook/cores/`. Nook uses a core from that folder before the system's, whichever system it's for.
 
 **PSP:** the PPSSPP core needs its own files in `~/Games/bios/PPSSPP`. The `ppsspp-assets` package installs them in `/usr/share/ppsspp/assets`, so link them in once:
 
@@ -214,8 +226,10 @@ bin/build         # build/nook
 bin/test          # tests, offscreen
 bin/install       # builds the package and installs it
 bin/make-sounds   # regenerates the sounds in src/sounds/
+bin/build-flycast   # builds the Dreamcast emulator for this machine's memory pages
+bin/render-consoles   # renders the consoles in src/consoles/ again from their 3D models
 ```
 
 ## License
 
-Nook's code is [MIT](LICENSE). The console drawings and sounds are original to this project. The games, box art and console names shown in the screenshots belong to their owners.
+Nook's code is [MIT](LICENSE). The sounds, the 3D models of the consoles and the little games on their screens are original to this project. The logos on the consoles are trademarks of Nintendo, Sega and Sony, taken from Wikimedia Commons, and Nook isn't connected with any of them. The games, box art and console names shown in the screenshots belong to their owners.
