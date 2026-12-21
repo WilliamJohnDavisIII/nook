@@ -2,18 +2,23 @@
 
 **A calm little drawer for your retro games.**
 
-Twelve systems on one shelf, from the NES to the PS2, driven from the couch with a controller, wearing your Omarchy theme. Pick a box, press A, play. Leave the game and the drawer is right where you left it.
+Twelve systems in one bookcase, from the NES to the PSP, driven from the couch with a controller, wearing your Omarchy theme. Pick a box, press A, and the game slides out of it and into its console. Leave the game and the drawer is right where you left it.
 
 ![Metroid Prime standing on the Nook shelf, in the Tokyo Night theme](docs/hero.png)
 
 ## What it's like
 
-- **Real boxes on a real shelf.** Every game is a 3D box with a spine cut from its own cover. SNES and N64 boxes are deep cardboard, PS1 games are slim shiny jewel cases, PSP games come in tall slim UMD cases.
+- **Real boxes on a real shelf.** Every game is a 3D box with its cover on the front and its title down the side, on the stock that console's boxes came in. SNES and N64 boxes are deep cardboard, PS1 games are slim shiny jewel cases, PSP games come in tall slim UMD cases.
+- **Load it like you mean it.** Press play and the cartridge comes out of its box and goes into its own console: into the SNES's slot, under the PlayStation's lid, into the Wii's slit. Keep holding and you can blow the dust off first, or turn a disc over to look for scratches. Press again to skip it all.
+- **Pick up a box.** Turn it over for a card with how long you've played it, when you last did, and its discs.
+- **Sealed until you play it.** Games you've never opened are still in their wrap, and it peels off the first time you load one. Favourites get a tab above the box and a shelf of their own.
 - **A room that follows the game.** The background is the cover blurred down to pure colour. Scroll fast and it melts through every game you pass, then settles on the one you stop at.
 - **Your theme, live.** Light or dark, it follows Omarchy's colours and changes the moment you switch themes.
-- **Soft sounds.** A quiet metallic ring between games and a deeper one between shelves, all generated from scratch by `bin/make-sounds`. Optional ambient music too.
-- **Controller first.** Everything works from the pad, and the keyboard works just as well. 8BitDo pads confirm with A, the way they're labelled.
-- **Shelves by family.** Nintendo, Game Boy & DS, and PlayStation along the top, each system under its family. Only systems you have games for show up.
+- **It knows what day it is.** The room warms at dawn and dusk and cools at night. December hangs lights along the shelf, and there's something on Halloween and at New Year.
+- **Soft sounds.** A quiet metallic ring between games, a deeper one between shelves, and the small noises of handling a box, all generated from scratch by `bin/make-sounds`. Optional ambient music too.
+- **Controller first.** Everything works from the pad, with a little rumble where something lands, and the keyboard works just as well. The hints show the buttons for whichever you touched last. 8BitDo pads confirm with A, the way they're labelled.
+- **A bookcase, not a menu.** Each console is a shelf with the console itself standing at its end. Left and right go along the games, up and down go to the shelf above or below, which peek in so you always know what's next. A rail down the left edge shows every console in order, with the one you're on marked, and clicking one goes there. Recently played sits at the top. Only consoles you have games for get a shelf.
+- **Search.** Press `/`, or Select on the controller, and type: games from every console line up on one shelf, and consoles that match show as shortcuts to their own shelves. `final fantasy 7` finds VII, and `gba` lists the GBA games.
 - **Drop in and go.** Put a game in a folder and it appears. Box art finds itself.
 
 | | |
@@ -21,9 +26,13 @@ Twelve systems on one shelf, from the NES to the PS2, driven from the couch with
 | ![Castlevania: Symphony of the Night on the shelf, in Tokyo Night](docs/symphony.png) | ![Final Fantasy IX on the shelf, in Catppuccin Latte](docs/latte.png) |
 | ![The PS1 shelf, in Gruvbox](docs/gruvbox.png) | ![Deus Ex on the PS2 shelf, in Catppuccin Latte](docs/ps2.png) |
 
-![The Game Boy & DS shelf, with a row for each system under the family tabs](docs/families.png)
+![The GBA shelf, with the Game Boy Color shelf peeking in above, the DS shelf below, and the rail of consoles on the left](docs/bookcase.png)
 
-Nothing here yet? Every console Nook plays waits on its family's shelf, and each one links to its own shelf.
+![Searching for "metal": Metal Gear games from the PS1, Game Boy Color and PSP on one shelf](docs/search.png)
+
+![Chrono Trigger going into the SNES, with its box beside it](docs/loading.png)
+
+Nothing here yet? Every console Nook plays stands in the empty drawer, grouped by family. Choose one to see which folder its games go in.
 
 ## Getting started
 
@@ -80,9 +89,9 @@ DS and GBA games need no BIOS: melonDS and mGBA bring their own.
 
 ### Games on more than one disc
 
-The discs fan out from behind the case when you land on the game. Press Play to carry on, or open the case with the left button or `D` to boot straight into any disc.
+The discs peek out from behind the case when you land on the game. Press Play to carry on, or turn the case over with the left button or `D` to boot straight into any disc.
 
-![Choosing disc 3 of Final Fantasy IX, with the discs fanned out from behind the case](docs/discs.png)
+![Choosing disc 3 of Final Fantasy IX, with the discs fanned out from behind its card](docs/discs.png)
 
 | System | When the game asks for the next disc | Saves across discs |
 |---|---|---|
@@ -129,13 +138,30 @@ If something's missing when you try to play, Nook tells you what.
 |---|---|---|
 | Choose a game | D-pad or left stick | `←` `→` or `H` `L` |
 | Play | A on 8BitDo pads, the bottom button on others | `Enter` or `Space` |
-| Choose a disc | Left button | `D` |
-| Change family | Shoulders | `Tab`, `Shift+Tab` |
-| Change system, within a family | Up and down | `↑` `↓` or `K` `J` |
-| Music on or off | Top button | `M` |
+| Blow on the cartridge, or look the disc over | Hold Play | Hold `Enter` |
+| Skip the loading | Play again | `Enter` again |
+| Change your mind, until it's in the console | Back | `Esc` |
+| Turn the box over, or put it back | Left button | `D`, or right-click |
+| Choose a disc | Left and right, with the box turned over | `←` `→` |
+| Favourite | Top button, with the box turned over | `F` anywhere |
+| Change console (the shelf above or below) | Up and down | `↑` `↓` or `K` `J`, or the mouse wheel |
+| Jump to the next family of consoles | Shoulders | `Tab`, `Shift+Tab` |
+| Search | Select | `/` or `Ctrl+F` |
+| Music on or off | Top button, on the shelf | `M` |
 | Help | Start | `F1` or `?` |
 | Close the drawer | B on 8BitDo pads, the right button on others, then confirm | `Q` |
 | Leave a game | Hold Select + Start for a second | |
+
+### Searching
+
+With a keyboard, just type. With a controller, a row of letters appears: left and right along it, confirm to type a letter, and the left button deletes. Down goes to the games that match, and down again to the consoles that match.
+
+| While searching | Controller | Keyboard |
+|---|---|---|
+| Play the game you're on | Confirm | `Enter` |
+| Go to that game on its own shelf | Shoulders | `Tab` |
+| Open a console that matches | Down to it, then confirm | `↓`, then `Enter` |
+| Close the search | Back, or Select | `Esc` |
 
 ### GameCube and Wii controls
 
@@ -160,9 +186,9 @@ Use X mode, with the switch on the back. RetroArch can load this pad as an "8Bit
 
 ## Box art
 
-Art comes from [libretro's thumbnail server](https://thumbnails.libretro.com), so each game's file name is sent there the first time Nook sees it. Nook tries the likely names first. If those miss, it reads the server's list for that system and picks the closest match, ignoring naming style: `final_fantasy_7` finds `Final Fantasy VII`. It matches whole words only, so `Dragon Quest V` can't become `VI`.
+Art comes from libretro's thumbnails: [their copy on GitHub](https://github.com/libretro-thumbnails) first, then [their own server](https://thumbnails.libretro.com) if GitHub doesn't have it, so each game's file name is sent there the first time Nook sees it. Nook tries the likely names first. If those miss, it reads the list of covers for that system and picks the closest match, ignoring naming style: `final_fantasy_7` finds `Final Fantasy VII`. It matches whole words only, so `Dragon Quest V` can't become `VI`.
 
-Covers are cached in `~/.cache/nook/`. A game with no match gets a drawn cover and tries again after a week. Your own picture at `~/Games/art/<system>/<file name>.png` (or `.jpg`, `.jpeg`, `.webp`) always wins.
+Covers are cached in `~/.cache/nook/`, and each system's list of covers is kept there for a week. A game only counts as having no art when that list says so; then it gets a drawn cover and tries again after a week, or sooner if a new list turns up. If the servers are down, nothing is marked missing: Nook asks again after 2, 10 and then every 30 minutes, and as soon as the network comes back. `nook check` shows how many covers are in. Your own picture at `~/Games/art/<system>/<file name>.png` (or `.jpg`, `.jpeg`, `.webp`) always wins.
 
 ## Music
 
@@ -177,9 +203,9 @@ nook check          # list every game and whether it can start
 nook check --json   # the same, for a script
 ```
 
-Set `NOOK_GAMES_DIR` to use a folder other than `~/Games`. If your desktop has animations turned off, Nook stills its motion too, or set `NOOK_REDUCED_MOTION=1`.
+Set `NOOK_GAMES_DIR` to use a folder other than `~/Games`. If your desktop has animations turned off, Nook stills its motion too and starts games at once, or set `NOOK_REDUCED_MOTION=1`. To feel no rumble, put `rumble=false` under `[pad]` in `~/.local/state/nook/settings.ini`. `NOOK_DATE=2026-12-31T23:30:00` shows the room as it will be then.
 
-Nook never changes your game files. Recently played games come first, and that history is kept in `~/.local/state/nook/`.
+Nook never changes your game files. Recently played games come first, and that history is kept in `~/.local/state/nook/`, with your favourites and how long you've played. For games you played in RetroArch before Nook, it starts from RetroArch's own count, which it only reads.
 
 ## Building
 
