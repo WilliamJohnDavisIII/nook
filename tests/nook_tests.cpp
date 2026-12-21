@@ -2,6 +2,8 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QImage>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -10,6 +12,8 @@
 #include "gamepad.h"
 #include "launcher.h"
 #include "library.h"
+#include "season.h"
+#include "sounds.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -197,8 +201,7 @@ private slots:
         {
             Library library(games.path(), statePath);
             QCOMPARE(library.total(), 6);
-            library.setShelf("gc");
-            QCOMPARE(library.rowCount(), 0);
+            QVERIFY(!library.shelfOrder().contains("gc"));
             library.setShelf("wii");
             QCOMPARE(library.rowCount(), 1);
             library.setShelf("nes");
@@ -207,87 +210,161 @@ private slots:
             library.setShelf("ps2");
             QCOMPARE(library.rowCount(), 1);
             QCOMPARE(library.gameAt(0)["title"].toString(), QString("Mango"));
-            library.setShelf("family:playstation");
-            QCOMPARE(library.rowCount(), 1);
-            library.setShelf("");
+            library.setShelf("snes");
             QCOMPARE(library.gameAt(0)["title"].toString(), QString("Apple"));
             library.markPlayed(games.filePath("roms/snes/Zebra.sfc"));
         }
+        // The shelf you were on, and what you played, are both remembered.
         Library reopened(games.path(), statePath);
+        QCOMPARE(reopened.shelf(), QString("snes"));
+        reopened.setShelf("recent");
         QCOMPARE(reopened.gameAt(0)["title"].toString(), QString("Zebra"));
         QVERIFY(reopened.gameAt(0)["lastPlayed"].toLongLong() > 0);
     }
 
-    void shelvesWrapAround()
+    void bookcaseShelvesInOrder()
     {
         QTemporaryDir games, state;
         {
-            // Nothing anywhere: every step stays on All.
+            // Nothing anywhere: no shelves, and nowhere to go.
             Library empty(games.path(), state.filePath("e.ini"));
-            empty.stepFamily(1);
             QCOMPARE(empty.shelf(), QString());
-            empty.stepSystem(1);
-            QCOMPARE(empty.shelf(), QString());
-            QCOMPARE(empty.shelves().size(), 1);
+            QVERIFY(empty.shelves().isEmpty());
+            QVERIFY(!empty.stepShelf(1));
+            QVERIFY(!empty.stepFamily(1));
         }
 
+        for (const char *folder : {"roms/ps2", "roms/snes", "roms/gba"})
+            QDir(games.path()).mkpath(folder);
+        write(games.filePath("roms/ps2/C.iso"), "x");
+        write(games.filePath("roms/snes/A.sfc"), "x");
+        write(games.filePath("roms/gba/B.gba"), "x");
+        Library library(games.path(), state.filePath("s.ini"));
+
+        // Nothing played yet: no Recently played, and consoles in the table's order.
+        QCOMPARE(library.shelfOrder(), (QStringList{"snes", "gba", "ps2"}));
+        QCOMPARE(library.shelf(), QString("snes"));
+        QCOMPARE(library.shelfLabel(), QString("SNES"));
+
+        // Played once, it gets a shelf of its own at the top.
+        library.markPlayed(games.filePath("roms/gba/B.gba"));
+        QCOMPARE(library.shelfOrder(), (QStringList{"recent", "snes", "gba", "ps2"}));
+        QCOMPARE(library.shelves().first().toMap()["family"].toString(), QString("recent"));
+
+        // At most ten, newest first.
+        QDir(games.path()).mkpath("roms/nes");
+        for (int i = 0; i < 12; ++i)
+            write(games.filePath(QStringLiteral("roms/nes/Game %1.nes").arg(i, 2, 10, QChar('0'))), "x");
+        library.rescan();
+        for (int i = 0; i < 12; ++i) {
+            QTest::qWait(2);
+            library.markPlayed(games.filePath(QStringLiteral("roms/nes/Game %1.nes").arg(i, 2, 10, QChar('0'))));
+        }
+        library.setShelf("recent");
+        QCOMPARE(library.rowCount(), Library::RecentLimit);
+        QCOMPARE(library.gameAt(0)["title"].toString(), QString("Game 11"));
+    }
+
+    void stepShelfStopsAtTheEnds()
+    {
+        QTemporaryDir games, state;
+        for (const char *folder : {"roms/snes", "roms/n64", "roms/ps2"})
+            QDir(games.path()).mkpath(folder);
+        write(games.filePath("roms/snes/A.sfc"), "x");
+        write(games.filePath("roms/n64/B.z64"), "x");
+        write(games.filePath("roms/ps2/C.iso"), "x");
+        Library library(games.path(), state.filePath("s.ini"));
+
+        QCOMPARE(library.shelf(), QString("snes"));
+        QCOMPARE(library.shelfAfter(-1), QString());
+        QVERIFY(!library.stepShelf(-1));
+        QCOMPARE(library.shelf(), QString("snes"));
+        QVERIFY(library.stepShelf(1));
+        QCOMPARE(library.shelf(), QString("n64"));
+        QVERIFY(library.stepShelf(1));
+        QCOMPARE(library.shelf(), QString("ps2"));
+        QVERIFY(!library.stepShelf(1));
+        QCOMPARE(library.shelf(), QString("ps2"));
+        // A shelf that isn't standing can't be chosen.
+        library.setShelf("gba");
+        QCOMPARE(library.shelf(), QString("ps2"));
+    }
+
+    void familyJumpLandsOnFirstShelf()
+    {
+        QTemporaryDir games, state;
+        for (const char *folder : {"roms/snes", "roms/n64", "roms/gb", "roms/ps1", "roms/psp"})
+            QDir(games.path()).mkpath(folder);
+        write(games.filePath("roms/snes/A.sfc"), "x");
+        write(games.filePath("roms/n64/B.z64"), "x");
+        write(games.filePath("roms/gb/C.gb"), "x");
+        write(games.filePath("roms/ps1/D.chd"), "x");
+        write(games.filePath("roms/psp/E.iso"), "x");
+        Library library(games.path(), state.filePath("s.ini"));
+
+        library.setShelf("n64");
+        QVERIFY(library.stepFamily(1));
+        QCOMPARE(library.shelf(), QString("gb"));
+        QVERIFY(library.stepFamily(1));
+        QCOMPARE(library.shelf(), QString("ps1"));
+        QVERIFY(!library.stepFamily(1));
+        library.setShelf("psp");
+        QVERIFY(library.stepFamily(-1));
+        QCOMPARE(library.shelf(), QString("gb"));
+        QVERIFY(library.stepFamily(-1));
+        QCOMPARE(library.shelf(), QString("snes"));
+        QVERIFY(!library.stepFamily(-1));
+
+        // Recently played is a family of its own, at the top.
+        library.markPlayed(games.filePath("roms/gb/C.gb"));
+        QVERIFY(library.stepFamily(-1));
+        QCOMPARE(library.shelf(), QString("recent"));
+        QVERIFY(library.stepFamily(1));
+        QCOMPARE(library.shelf(), QString("snes"));
+    }
+
+    void emptiedShelfFallsToNeighbour()
+    {
+        QTemporaryDir games, state;
         for (const char *folder : {"roms/snes", "roms/n64", "roms/ps2"})
             QDir(games.path()).mkpath(folder);
         write(games.filePath("roms/snes/A.sfc"), "x");
         const QString kart = games.filePath("roms/n64/B.z64");
         write(kart, "x");
-        write(games.filePath("roms/ps2/C.iso"), "x");
+        const QString last = games.filePath("roms/ps2/C.iso");
+        write(last, "x");
         Library library(games.path(), state.filePath("s.ini"));
 
-        // The shoulders: All, then only the families with games, around again.
-        QCOMPARE(library.shelves().size(), 3);
-        library.stepFamily(1);
-        QCOMPARE(library.shelf(), QString("family:nintendo"));
-        QCOMPARE(library.rowCount(), 2);
-        library.stepFamily(1);
-        QCOMPARE(library.shelf(), QString("family:playstation"));
-        library.stepFamily(1);
-        QCOMPARE(library.shelf(), QString());
-        library.stepFamily(-1);
-        QCOMPARE(library.shelf(), QString("family:playstation"));
-
-        // Up and down stay in a family, and skip systems with nothing on them.
-        library.stepSystem(1);
-        QCOMPARE(library.shelf(), QString("family:playstation"));
-        QVERIFY(library.systemShelves().isEmpty());
-        library.setShelf("family:nintendo");
-        QCOMPARE(library.systemShelves().size(), 3);
-        library.stepSystem(1);
-        QCOMPARE(library.shelf(), QString("snes"));
-        library.stepSystem(1);
-        QCOMPARE(library.shelf(), QString("n64"));
-        library.stepSystem(1);
-        QCOMPARE(library.shelf(), QString("family:nintendo"));
-        library.stepSystem(-1);
-        QCOMPARE(library.shelf(), QString("n64"));
-        // From a system, the shoulders go on to the next family.
-        library.stepFamily(1);
-        QCOMPARE(library.shelf(), QString("family:playstation"));
-        library.setShelf("");
-        library.stepSystem(1);
-        QCOMPARE(library.shelf(), QString());
-
-        // Its last game gone, a shelf falls back to its family.
+        // The one below takes its place...
         library.setShelf("n64");
         QFile::remove(kart);
         library.rescan();
-        QCOMPARE(library.shelf(), QString("family:nintendo"));
-        QVERIFY(library.systemShelves().isEmpty());
-
-        // Opened empty on purpose, it stays, and still has its tab.
-        library.setShelf("gba");
+        QCOMPARE(library.shelf(), QString("ps2"));
+        // ...or, at the bottom, the one above.
+        QFile::remove(last);
         library.rescan();
-        QCOMPARE(library.shelf(), QString("gba"));
-        QCOMPARE(library.rowCount(), 0);
-        bool listed = false;
-        for (const auto &tab : library.shelves())
-            listed |= tab.toMap()["id"] == "family:handheld";
-        QVERIFY(listed);
+        QCOMPARE(library.shelf(), QString("snes"));
+    }
+
+    void consoleShelvesAreAlphabeticalAndPeekIsLimited()
+    {
+        QTemporaryDir games, state;
+        QDir(games.path()).mkpath("roms/snes");
+        for (const char *name : {"Zelda", "Mario", "Axelay"})
+            write(games.filePath(QStringLiteral("roms/snes/%1.sfc").arg(QLatin1String(name))), "x");
+        Library library(games.path(), state.filePath("s.ini"));
+        library.markPlayed(games.filePath("roms/snes/Zelda.sfc"));
+
+        // Playing a game doesn't move it on its console's shelf.
+        QCOMPARE(library.gameAt(0)["title"].toString(), QString("Axelay"));
+        QCOMPARE(library.gameAt(2)["title"].toString(), QString("Zelda"));
+
+        const QVariantList peek = library.peek("snes", 2);
+        QCOMPARE(peek.size(), 2);
+        QCOMPARE(peek.first().toMap()["title"].toString(), QString("Axelay"));
+        QVERIFY(peek.first().toMap().contains("hue"));
+        QCOMPARE(library.peek("recent", 14).size(), 1);
+        QVERIFY(library.peek("nes", 14).isEmpty());
     }
 
     void everySystemHasALookAndAHome()
@@ -561,30 +638,210 @@ private slots:
         south.south = true;
         QCOMPARE(input.update(south, 0, false), QStringList{"play"});
         QVERIFY(input.update(south, 100, false).isEmpty());
-        QVERIFY(input.update(InputFrame{}, 200, false).isEmpty());
+        // Letting go is said too, for the things you do by holding on.
+        QCOMPARE(input.update(InputFrame{}, 200, false), QStringList{"playReleased"});
+        QVERIFY(input.update(InputFrame{}, 216, false).isEmpty());
         QCOMPARE(input.update(south, 300, false), QStringList{"play"});
+        // A game starting under a held button takes the release with it.
+        input.update(south, 316, true);
+        input.update(south, 332, false);
+        QVERIFY(input.update(InputFrame{}, 348, false).isEmpty());
     }
 
-    void shouldersChangeFamilyAndUpDownChangeSystem()
+    void shelvesRepeatAndRowsSpeedUp()
+    {
+        InputInterpreter input;
+        InputFrame down;
+        down.down = true;
+        QCOMPARE(input.update(down, 0, false), QStringList{"shelfDown"});
+        QVERIFY(input.update(down, 400, false).isEmpty());
+        QCOMPARE(input.update(down, 420, false), QStringList{"shelfDown"});
+        QVERIFY(input.update(down, 700, false).isEmpty());
+        QCOMPARE(input.update(down, 720, false), QStringList{"shelfDown"});
+
+        InputInterpreter along;
+        InputFrame right;
+        right.right = true;
+        int early = 0, late = 0;
+        for (int ms = 0; ms < 3000; ms += 10) {
+            const int moves = along.update(right, ms, false).size();
+            (ms < 1000 ? early : ms >= 2000 ? late : moves == 0 ? early : late) += ms >= 1000 && ms < 2000 ? 0 : moves;
+        }
+        QVERIFY(early >= 4);
+        QVERIFY(late > early * 2);
+    }
+
+    void theStickPicksOneWay()
+    {
+        QCOMPARE(StickDirection::from(20000, 0, {}).x, 1);
+        QCOMPARE(StickDirection::from(15000, 0, {}).x, 0);
+        // Once pushed, easing off a little doesn't let go.
+        QCOMPARE(StickDirection::from(15000, 0, {1, 0}).x, 1);
+        QCOMPARE(StickDirection::from(9000, 0, {1, 0}).x, 0);
+        // But that's no help going the other way.
+        QCOMPARE(StickDirection::from(-15000, 0, {1, 0}).x, 0);
+        const auto corner = StickDirection::from(26000, -21000, {});
+        QCOMPARE(corner.x, 1);
+        QCOMPARE(corner.y, 0);
+        QCOMPARE(StickDirection::from(19000, 30000, {}).y, 1);
+    }
+
+    void aGameCountsOnceItsGoing()
+    {
+        QTemporaryDir root;
+        const QString emulator = root.filePath("emulator");
+        write(emulator, "#!/bin/sh\nsleep 1.2\nexit 0\n");
+        QVERIFY(QFile::setPermissions(emulator, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        QDir(root.path()).mkpath("bios/ps2");
+        const QString game = root.filePath("game.iso");
+        write(game, "x");
+        LaunchPaths paths;
+        paths.gamesRoot = root.path();
+        paths.armsx2 = emulator;
+        Launcher launcher(paths);
+        // Said before any show is made of loading it.
+        QVERIFY(launcher.preflight("ps2", game).contains("BIOS"));
+        write(root.filePath("bios/ps2/bios.bin"), QByteArray(4 * 1024 * 1024, 'x'));
+        QCOMPARE(launcher.preflight("ps2", game), QString());
+
+        QSignalSpy opened(&launcher, &Launcher::opened);
+        QSignalSpy played(&launcher, &Launcher::played);
+        QVERIFY(launcher.launch("ps2", game));
+        QTRY_VERIFY(!launcher.running());
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(played.size(), 1);
+        QCOMPARE(played[0][0].toLongLong(), 1);
+
+        // A start that fails isn't a game played.
+        write(emulator, "#!/bin/sh\nexit 3\n");
+        QVERIFY(launcher.launch("ps2", game));
+        QTRY_VERIFY(!launcher.running());
+        QCOMPARE(opened.size(), 1);
+        QCOMPARE(played.size(), 1);
+    }
+
+    void playTimeAndWrapAreRemembered()
+    {
+        QTemporaryDir games, state, logs;
+        QDir(games.path()).mkpath("roms/snes");
+        const QString apple = games.filePath("roms/snes/Apple.sfc");
+        write(apple, "x");
+        write(games.filePath("roms/snes/Berry.sfc"), "x");
+        write(games.filePath("roms/snes/Cherry.sfc"), "x");
+        const QString statePath = state.filePath("state.ini");
+        {
+            Library library(games.path(), statePath);
+            QVERIFY(library.gameAt(0)["sealed"].toBool());
+            library.markPlayed(apple);
+            library.addPlayTime(apple, 60);
+            library.addPlayTime(apple, 5);
+            QVERIFY(!library.gameAt(0)["sealed"].toBool());
+        }
+        QDir(logs.path()).mkpath("Snes9x");
+        write(logs.filePath("Snes9x/Apple.lrtl"), R"({"runtime": "9:00:00"})");
+        write(logs.filePath("Snes9x/Berry.lrtl"), R"({"runtime": "1:02:03"})");
+        write(logs.filePath("Snes9x/Cherry.lrtl"), R"({"runtime": "0:00:08"})");
+        Library library(games.path(), statePath);
+        library.takeRuntimeLogs(logs.path());
+        library.setShelf("snes");
+        // Time Nook counted itself stands; the log only fills a gap.
+        QCOMPARE(library.gameAt(0)["playSeconds"].toLongLong(), 65);
+        QCOMPARE(library.gameAt(1)["playSeconds"].toLongLong(), 3723);
+        QVERIFY(!library.gameAt(1)["sealed"].toBool());
+        // Eight seconds is a test, not a game opened.
+        QVERIFY(library.gameAt(2)["sealed"].toBool());
+        QCOMPARE(Library::runtimeInLog("{\"runtime\": \"soon\"}"), 0);
+        QCOMPARE(Library::runtimeInLog("nonsense"), 0);
+        QCOMPARE(Launcher::runtimeLogFolder("runtime_log_directory = \"default\"\nplaylist_directory = \"~/p\"\n", "/home/x"),
+                 QString("/home/x/p/logs"));
+        QCOMPARE(Launcher::runtimeLogFolder("runtime_log_directory = \"/logs\"\n", "/home/x"), QString("/logs"));
+    }
+
+    void favouritesGetTheirOwnShelf()
+    {
+        QTemporaryDir games, state;
+        QDir(games.path()).mkpath("roms/snes");
+        QDir(games.path()).mkpath("roms/ps2");
+        const QString apple = games.filePath("roms/snes/Apple.sfc");
+        const QString mango = games.filePath("roms/ps2/Mango.iso");
+        write(apple, "x");
+        write(mango, "x");
+        const QString statePath = state.filePath("state.ini");
+        {
+            Library library(games.path(), statePath);
+            QCOMPARE(library.shelfOrder(), (QStringList{"snes", "ps2"}));
+            QVERIFY(library.toggleFavourite(apple));
+            QVERIFY(library.toggleFavourite(mango));
+            library.markPlayed(apple);
+            QCOMPARE(library.shelfOrder(), (QStringList{"recent", "favourites", "snes", "ps2"}));
+        }
+        Library library(games.path(), statePath);
+        library.setShelf("favourites");
+        QCOMPARE(library.rowCount(), 2);
+        QCOMPARE(library.shelfLabel(), QString("Favourites"));
+        // One jump of the shoulders goes past both of your own shelves.
+        QCOMPARE(library.familyShelfAfter(1), QString("snes"));
+        QVERIFY(!library.toggleFavourite(apple));
+        QCOMPARE(library.rowCount(), 1);
+        // With the last one gone, so is the shelf, and you're on the next.
+        QVERIFY(!library.toggleFavourite(mango));
+        QCOMPARE(library.shelf(), QString("snes"));
+        QCOMPARE(library.rowCount(), 1);
+    }
+
+    void theYearTurns()
+    {
+        QCOMPARE(Season::dayOf({2026, 12, 5}), QString("lights"));
+        QCOMPARE(Season::dayOf({2026, 12, 31}), QString("fireworks"));
+        QCOMPARE(Season::dayOf({2027, 1, 1}), QString("fireworks"));
+        QCOMPARE(Season::dayOf({2027, 1, 2}), QString());
+        QCOMPARE(Season::dayOf({2026, 10, 31}), QString("halloween"));
+        QCOMPARE(Season(QDateTime({2026, 12, 25}, {9, 0})).greeting(), QString("Merry Christmas"));
+        QCOMPARE(Season(QDateTime({2026, 7, 4}, {9, 0})).greeting(), QString());
+        QCOMPARE(Season::warmthAt({12, 30}), 0.0);
+        QVERIFY(Season::warmthAt({18, 45}) > 0.9);
+        QCOMPARE(Season::nightAt({12, 0}), 0.0);
+        QCOMPARE(Season::nightAt({23, 30}), 1.0);
+        QCOMPARE(Season::nightAt({3, 0}), 1.0);
+    }
+
+    void aHeldSoundGoesRoundThenFades()
+    {
+        const QList<qint16> clip{1000, 1000, 1000};
+        SoundMixer mixer;
+        mixer.add(&clip, true);
+        QList<qint16> out(300);
+        mixer.mix(out.data(), out.size());
+        QCOMPARE(out.last(), qint16(1000));
+        mixer.release(&clip);
+        mixer.mix(out.data(), out.size());
+        QVERIFY(out.last() < 1000 && out.last() > 900);
+        QList<qint16> rest(20000);
+        mixer.mix(rest.data(), rest.size());
+        QCOMPARE(rest.last(), qint16(0));
+        QVERIFY(!mixer.ringing());
+    }
+
+    void padSendsShelfAndFamilyActions()
     {
         InputInterpreter input;
         InputFrame frame;
         frame.shoulderRight = true;
-        QCOMPARE(input.update(frame, 0, false), QStringList{"shelfNext"});
+        QCOMPARE(input.update(frame, 0, false), QStringList{"familyNext"});
         InputFrame down;
         down.down = true;
-        QCOMPARE(input.update(down, 100, false), QStringList{"systemNext"});
+        QCOMPARE(input.update(down, 100, false), QStringList{"shelfDown"});
         InputFrame up;
         up.up = true;
-        QCOMPARE(input.update(up, 200, false), QStringList{"systemPrevious"});
+        QCOMPARE(input.update(up, 200, false), QStringList{"shelfUp"});
     }
 
-    void theLeftButtonOpensTheCase()
+    void theLeftButtonPicksUpTheBox()
     {
         InputInterpreter input;
         InputFrame west;
         west.west = true;
-        QCOMPARE(input.update(west, 0, false), QStringList{"discs"});
+        QCOMPARE(input.update(west, 0, false), QStringList{"pickUp"});
         QVERIFY(input.update(west, 100, false).isEmpty());
     }
 
@@ -667,6 +924,260 @@ private slots:
                                 "<a href=\"Final%20Fantasy%20VII%20(USA)%20(Disc%201).png\">x</a>"
                                 "<a href=\"'99%20Koushien%20(Japan).png\">y</a>";
         QCOMPARE(Artwork::parseCatalog(page), (QStringList{"Final Fantasy VII (USA) (Disc 1)", "'99 Koushien (Japan)"}));
+    }
+
+    void gitHubRepoNames()
+    {
+        const QHash<QString, QString> repos{
+            {"nes", "Nintendo_-_Nintendo_Entertainment_System"}, {"snes", "Nintendo_-_Super_Nintendo_Entertainment_System"},
+            {"n64", "Nintendo_-_Nintendo_64"},                   {"gc", "Nintendo_-_GameCube"},
+            {"wii", "Nintendo_-_Wii"},                           {"gb", "Nintendo_-_Game_Boy"},
+            {"gbc", "Nintendo_-_Game_Boy_Color"},                {"gba", "Nintendo_-_Game_Boy_Advance"},
+            {"nds", "Nintendo_-_Nintendo_DS"},                   {"ps1", "Sony_-_PlayStation"},
+            {"ps2", "Sony_-_PlayStation_2"},                     {"psp", "Sony_-_PlayStation_Portable"}};
+        QCOMPARE(repos.size(), Library::systems().size());
+        for (const auto &system : Library::systems())
+            QCOMPARE(Library::thumbnailRepo(system.id), repos.value(system.id));
+    }
+
+    void gitHubTreeIsRead()
+    {
+        const QByteArray root = R"({"tree":[{"path":"Named_Boxarts","type":"tree","sha":"abc"},
+                                            {"path":"Named_Snaps","type":"tree","sha":"def"},
+                                            {"path":"README.md","type":"blob","sha":"123"}],"truncated":false})";
+        QCOMPARE(Artwork::gitHubTreeId(root, "Named_Boxarts"), QString("abc"));
+        QCOMPARE(Artwork::gitHubTreeId(root, "Named_Titles"), QString());
+        const QByteArray folder = R"({"tree":[{"path":"Chrono Trigger (USA).png","type":"blob"},
+                                              {"path":"notes.txt","type":"blob"},
+                                              {"path":"Sub","type":"tree"}]})";
+        QCOMPARE(Artwork::parseGitHubTree(folder), QStringList{"Chrono Trigger (USA)"});
+        QVERIFY(Artwork::parseGitHubTree("not json").isEmpty());
+    }
+
+    void missOnlyWhenAListSaysSo()
+    {
+        using O = Artwork::Outcome;
+        using S = Artwork::Step;
+        QCOMPARE(Artwork::nextStep(O::Picture, true, true, false), S::Done);
+        QCOMPARE(Artwork::nextStep(O::NotThere, true, true, false), S::NextName);
+        // GitHub had none of the names, or didn't answer: the other server next.
+        QCOMPARE(Artwork::nextStep(O::NotThere, false, true, false), S::NextSource);
+        QCOMPARE(Artwork::nextStep(O::NoAnswer, true, true, false), S::NextSource);
+        // Nobody had it by name: the list decides.
+        QCOMPARE(Artwork::nextStep(O::NotThere, false, false, false), S::Search);
+        QCOMPARE(Artwork::nextStep(O::NoAnswer, true, false, false), S::Search);
+        // The list's own pick wasn't there either: that's for later, not "missing".
+        QCOMPARE(Artwork::nextStep(O::NotThere, false, false, true), S::Later);
+    }
+
+    void artComesFromGitHubWhenTheServerIsDown()
+    {
+        QTemporaryDir root;
+        const QString repo = Library::thumbnailRepo("snes");
+        QDir(root.path()).mkpath("files/" + repo + "/master/Named_Boxarts");
+        QDir(root.path()).mkpath("api/" + repo + "/git/trees");
+        QDir(root.path()).mkpath("cache/art/snes");
+        QDir(root.path()).mkpath("cache/catalogs");
+        QImage picture(4, 6, QImage::Format_RGB32);
+        picture.fill(Qt::red);
+        QVERIFY(picture.save(root.filePath("files/" + repo + "/master/Named_Boxarts/Chrono Trigger (USA).png")));
+        write(root.filePath("api/" + repo + "/git/trees/master"),
+              R"({"tree":[{"path":"Named_Boxarts","type":"tree","sha":"boxes"}]})");
+        write(root.filePath("api/" + repo + "/git/trees/boxes"),
+              R"({"tree":[{"path":"Chrono Trigger (USA).png","type":"blob"}],"truncated":false})");
+
+        // A week-old list without the game, and a game marked missing because of it.
+        const QString catalog = root.filePath("cache/catalogs/snes.txt");
+        write(catalog, "Something Else (USA)\n");
+        QFile old(catalog);
+        QVERIFY(old.open(QIODevice::ReadWrite));
+        QVERIFY(old.setFileTime(QDateTime::currentDateTime().addDays(-8), QFileDevice::FileModificationTime));
+        old.close();
+
+        ArtSources sources;
+        sources.gitHubFiles = QUrl::fromLocalFile(root.filePath("files")).toString();
+        sources.gitHubApi = QUrl::fromLocalFile(root.filePath("api")).toString();
+        // libretro's server, down.
+        sources.libretro = QUrl::fromLocalFile(root.filePath("down")).toString();
+        Artwork artwork(root.filePath("games"), root.filePath("cache/art"), sources);
+        write(root.filePath("cache/art/snes/stale.png.none"), "");
+
+        QSignalSpy ready(&artwork, &Artwork::ready);
+        // Hand-named, so it's only found through the list.
+        artwork.request("key", "snes", "chrono_trigger");
+        QTRY_COMPARE_WITH_TIMEOUT(ready.size(), 1, 5000);
+        QCOMPARE(ready.first().at(0).toString(), QString("key"));
+        QVERIFY(!artwork.cached("snes", "chrono_trigger").isEmpty());
+        // The new list was kept, and what the old one called missing gets another look.
+        QVERIFY(QString::fromUtf8(read(catalog)).contains("Chrono Trigger (USA)"));
+        QVERIFY(!QFile::exists(root.filePath("cache/art/snes/stale.png.none")));
+    }
+
+    void nothingIsMissingWhileEverythingIsDown()
+    {
+        QTemporaryDir root;
+        ArtSources sources;
+        sources.gitHubFiles = QUrl::fromLocalFile(root.filePath("down1")).toString();
+        sources.gitHubApi = QUrl::fromLocalFile(root.filePath("down2")).toString();
+        sources.libretro = QUrl::fromLocalFile(root.filePath("down3")).toString();
+        Artwork artwork(root.filePath("games"), root.filePath("cache/art"), sources);
+        QSignalSpy ready(&artwork, &Artwork::ready);
+        artwork.request("key", "snes", "Chrono Trigger (USA)");
+        QTest::qWait(500);
+        QCOMPARE(ready.size(), 0);
+        QVERIFY(!artwork.knownMissing("snes", "Chrono Trigger (USA)"));
+        QVERIFY(QDir(root.filePath("cache/art/snes")).entryList({"*.none"}).isEmpty());
+    }
+
+    void searchMatchesWords()
+    {
+        QVERIFY(Library::matches("zel", "The Legend of Zelda - Ocarina of Time", "N64"));
+        QVERIFY(Library::matches("ocarina ZELDA", "The Legend of Zelda - Ocarina of Time", "N64"));
+        QVERIFY(Library::matches("final fantasy 7", "Final Fantasy VII", "PS1"));
+        QVERIFY(Library::matches("final fantasy vii", "Final Fantasy 7", "PS1"));
+        QVERIFY(Library::matches("pokemon", "Pokémon Crystal", "Game Boy Color"));
+        QVERIFY(Library::matches("links", "Link's Awakening", "Game Boy"));
+        // A console's name finds its games, and narrows others.
+        QVERIFY(Library::matches("gba", "Golden Sun", "GBA gba"));
+        QVERIFY(Library::matches("snes mario", "Super Mario World", "SNES snes"));
+        QVERIFY(!Library::matches("snes mario", "Super Mario 64", "N64 n64"));
+        // From the start of a word only, and a lone v isn't 5.
+        QVERIFY(!Library::matches("me", "007 - Nightfire", "GameCube gc"));
+        QVERIFY(Library::matches("me", "Metroid Prime", "GameCube gc"));
+        QVERIFY(Library::matches("v", "Vagrant Story", "PS1"));
+        QVERIFY(!Library::matches("qzx", "Vagrant Story", "PS1"));
+        QVERIFY(!Library::matches("  ", "Vagrant Story", "PS1"));
+    }
+
+    void searchListsMatchesAndLeavesTheShelfAlone()
+    {
+        QTemporaryDir root;
+        QDir(root.path()).mkpath("roms/snes");
+        QDir(root.path()).mkpath("roms/gba");
+        QDir(root.path()).mkpath("roms/ps1");
+        write(root.filePath("roms/snes/Chrono Trigger (USA).sfc"), "x");
+        write(root.filePath("roms/snes/Super Metroid (USA).sfc"), "x");
+        write(root.filePath("roms/gba/Metroid Fusion (USA).gba"), "x");
+        write(root.filePath("roms/gba/Golden Sun (USA).gba"), "x");
+        write(root.filePath("roms/ps1/Final Fantasy VII (USA).chd"), "x");
+        Library library(root.path(), root.filePath("state.ini"));
+        library.setShelf("gba");
+        const int onShelf = library.rowCount();
+        QCOMPARE(onShelf, 2);
+
+        QSignalSpy changed(&library, &Library::searchChanged);
+        library.setSearching(true);
+        QCOMPARE(library.rowCount(), 0);
+        QVERIFY(library.searchConsoles().isEmpty());
+
+        library.setSearch("metroid");
+        QCOMPARE(library.rowCount(), 2);
+        QCOMPARE(library.gameAt(0).value("title").toString(), QString("Metroid Fusion"));
+        QCOMPARE(library.gameAt(1).value("title").toString(), QString("Super Metroid"));
+
+        // Another letter that keeps both: nothing is taken away or put back,
+        // so the boxes on the shelf don't arrive a second time.
+        QSignalSpy reset(&library, &QAbstractItemModel::modelReset);
+        QSignalSpy removed(&library, &QAbstractItemModel::rowsRemoved);
+        QSignalSpy inserted(&library, &QAbstractItemModel::rowsInserted);
+        library.setSearch("metr");
+        library.setSearch("metro");
+        QCOMPARE(library.rowCount(), 2);
+        QCOMPARE(reset.size() + removed.size() + inserted.size(), 0);
+        // Narrowing takes away only what stopped matching.
+        library.setSearch("metroid f");
+        QCOMPARE(library.rowCount(), 1);
+        QCOMPARE(removed.size(), 1);
+        QCOMPARE(library.gameAt(0).value("title").toString(), QString("Metroid Fusion"));
+        // And widening puts back only what's new, in its place.
+        library.setSearch("metroid");
+        QCOMPARE(inserted.size(), 1);
+        QCOMPARE(library.gameAt(1).value("title").toString(), QString("Super Metroid"));
+        QCOMPARE(reset.size(), 0);
+
+        library.setSearch("final fantasy 7");
+        QCOMPARE(library.rowCount(), 1);
+        QCOMPARE(library.gameAt(0).value("system").toString(), QString("ps1"));
+
+        // A console by name: its games, and the console itself as a way in.
+        library.setSearch("gba");
+        QCOMPARE(library.rowCount(), 2);
+        QCOMPARE(library.searchConsoles().size(), 1);
+        QCOMPARE(library.searchConsoles().first().toMap().value("id").toString(), QString("gba"));
+        // Consoles with no games have no shelf to go to.
+        library.setSearch("wii");
+        QCOMPARE(library.rowCount(), 0);
+        QVERIFY(library.searchConsoles().isEmpty());
+
+        library.setSearch("qzx");
+        QCOMPARE(library.rowCount(), 0);
+        QVERIFY(changed.size() >= 5);
+
+        library.setSearching(false);
+        QCOMPARE(library.shelf(), QString("gba"));
+        QCOMPARE(library.rowCount(), onShelf);
+        QCOMPARE(library.search(), QString());
+    }
+
+    void selectOpensSearch()
+    {
+        InputInterpreter input;
+        InputFrame frame;
+        input.update(frame, 0, false);
+        frame.select = true;
+        QCOMPARE(input.update(frame, 16, false), QStringList{"search"});
+        // Held, it's one press.
+        QVERIFY(input.update(frame, 32, false).isEmpty());
+        frame.select = false;
+        input.update(frame, 48, false);
+        // In a game Select is the game's.
+        frame.select = true;
+        QVERIFY(input.update(frame, 64, true).isEmpty());
+    }
+
+    void wavIsRead()
+    {
+        QFile shipped(QStringLiteral(NOOK_SOURCE) + "/sounds/move.wav");
+        QVERIFY(shipped.open(QIODevice::ReadOnly));
+        int rate = 0;
+        const QList<qint16> samples = Sounds::readWav(shipped.readAll(), &rate);
+        QCOMPARE(rate, 44100);
+        QVERIFY(samples.size() > 10000);
+        QVERIFY(Sounds::readWav("RIFFxxxxWAVE").isEmpty());
+        QVERIFY(Sounds::readWav("not a wav at all").isEmpty());
+    }
+
+    void soundsMixAndRingOut()
+    {
+        const QList<qint16> one{100, 200, 300, 400};
+        const QList<qint16> loud{30000, 30000};
+        SoundMixer mixer;
+        QVERIFY(!mixer.ringing());
+        mixer.add(&one);
+        qint16 out[3] = {7, 7, 7};
+        mixer.mix(out, 3);
+        QCOMPARE(out[0], qint16(100));
+        QCOMPARE(out[2], qint16(300));
+        QVERIFY(mixer.ringing());
+        // A second sound on top of the first one's last sample, then silence.
+        mixer.add(&one);
+        mixer.mix(out, 3);
+        QCOMPARE(out[0], qint16(500));
+        QCOMPARE(out[1], qint16(200));
+        mixer.mix(out, 3);
+        QCOMPARE(out[0], qint16(400));
+        QCOMPARE(out[1], qint16(0));
+        QVERIFY(!mixer.ringing());
+        // Loud on loud stops at the top rather than wrapping round.
+        mixer.add(&loud);
+        mixer.add(&loud);
+        mixer.mix(out, 3);
+        QCOMPARE(out[0], qint16(32767));
+        // Only so many at once.
+        for (int i = 0; i < 20; ++i)
+            mixer.add(&one);
+        mixer.mix(out, 1);
+        QCOMPARE(out[0], qint16(100 * SoundMixer::MaxVoices));
     }
 
     void themeFallsBack()

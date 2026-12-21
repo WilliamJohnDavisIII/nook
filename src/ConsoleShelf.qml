@@ -1,39 +1,20 @@
 import QtQuick
 import QtQuick.Effects
 
-// The empty drawer: the consoles themselves, standing on their shelves. On All,
-// every system Nook plays stands in its family's row, so the empty drawer is also
-// the list of what it can play. On a family, that family's consoles. Either way
-// they're links to their shelves, so reaching for one lifts it off the line as its
-// shadow softens. Alone on its own shelf, a console is only a picture: it's
-// already where it would lead, so it doesn't respond at all.
+// The empty drawer: every console Nook plays, standing in its family's row, so
+// the empty drawer is also the list of what it can play. Reaching for one lifts
+// it off the line as its shadow softens, and choosing it says where its games go.
 Item {
     id: lineup
     property real unit: 1
     property bool reducedMotion: false
-    // The shelf being shown: empty for All, "family:x", or one system's id.
-    property string only: ""
     signal chosen(string id)
 
-    readonly property bool isAll: only === ""
-    readonly property bool isFamily: only.startsWith("family:")
-    readonly property bool linked: isAll || isFamily
-
-    // Each picture's width on screen, and its drawing's own proportions. The
-    // drawings end exactly at the console's base, so it meets the line.
-    readonly property var drawings: ({
-        nes: { wide: 300, ratio: 200 / 480 },
-        snes: { wide: 300, ratio: 262 / 480 },
-        n64: { wide: 290, ratio: 230 / 480 },
-        gc: { wide: 215, ratio: 312 / 360 },
-        wii: { wide: 74, ratio: 420 / 140 },
-        gb: { wide: 104, ratio: 330 / 200 },
-        gbc: { wide: 100, ratio: 320 / 200 },
-        gba: { wide: 210, ratio: 200 / 420 },
-        nds: { wide: 160, ratio: 340 / 300 },
-        ps1: { wide: 300, ratio: 262 / 480 },
-        ps2: { wide: 150, ratio: 396 / 260 },
-        psp: { wide: 250, ratio: 200 / 480 }
+    // Each drawing's own proportions. They end exactly at the console's base,
+    // so it meets the line. How wide each stands comes from library.look().
+    readonly property var ratios: ({
+        nes: 200 / 480, snes: 262 / 480, n64: 230 / 480, gc: 312 / 360, wii: 420 / 140, gb: 330 / 200,
+        gbc: 320 / 200, gba: 200 / 420, nds: 340 / 300, ps1: 262 / 480, ps2: 396 / 260, psp: 200 / 480
     })
 
     readonly property var families: [
@@ -41,10 +22,7 @@ Item {
         { id: "handheld", label: "Game Boy & DS" },
         { id: "playstation", label: "PlayStation" }
     ]
-    readonly property var groups: isAll ? families
-                                  : isFamily ? families.filter(f => "family:" + f.id === only)
-                                  : [{ id: "", label: "" }]
-    readonly property real zoom: isAll ? 0.56 : isFamily ? 0.86 : 1.45
+    readonly property real zoom: 0.56
     readonly property real standHeight: 250 * unit * zoom
 
     implicitHeight: column.implicitHeight
@@ -56,21 +34,18 @@ Item {
         spacing: 26 * lineup.unit
 
         Repeater {
-            model: lineup.groups
+            model: lineup.families
             delegate: Item {
                 id: group
                 required property var modelData
-                readonly property var consoles: lineup.isAll || lineup.isFamily
-                                                ? library.lineup(modelData.id)
-                                                : library.lineup("").filter(c => c.id === lineup.only)
+                readonly property var consoles: library.lineup(modelData.id)
 
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.max(row.implicitWidth, line.width)
-                height: lineup.standHeight + (lineup.isAll ? 44 : 54) * lineup.unit
+                height: lineup.standHeight + 44 * lineup.unit
 
                 // The family's name, quietly, at the end of its shelf.
                 Text {
-                    visible: lineup.isAll
                     anchors.left: line.left
                     y: lineup.standHeight + 12 * lineup.unit
                     text: group.modelData.label
@@ -91,12 +66,11 @@ Item {
                         delegate: Item {
                             id: stand
                             required property var modelData
-                            readonly property var drawing: lineup.drawings[modelData.id] || { wide: 200, ratio: 0.6 }
-                            width: drawing.wide * lineup.unit * lineup.zoom
+                            width: library.look(modelData.id).consoleWidth * lineup.unit * lineup.zoom
                             height: group.height
 
-                            readonly property real pictureHeight: width * drawing.ratio
-                            readonly property bool hovered: lineup.linked && mouse.containsMouse
+                            readonly property real pictureHeight: width * (lineup.ratios[modelData.id] || 0.6)
+                            readonly property bool hovered: mouse.containsMouse
 
                             // Everything about reaching for a console hangs off this one
                             // number, so the lift, the shadow and the label move as one.
@@ -133,20 +107,19 @@ Item {
                             }
 
                             Text {
-                                visible: !lineup.isAll || stand.hovered
+                                visible: stand.hovered
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                y: lineup.standHeight + (lineup.isAll ? 12 : 20) * lineup.unit
+                                y: lineup.standHeight + 12 * lineup.unit
                                 text: stand.modelData.label
                                 color: theme.foreground
                                 opacity: 0.68 + stand.reach * 0.32
-                                font.pixelSize: Math.round((lineup.isAll ? 14 : 17) * lineup.unit)
+                                font.pixelSize: Math.round(14 * lineup.unit)
                             }
 
                             // Only the console and its name, and it stays still while the
                             // picture lifts, so the hover can't flicker at the edge.
                             MouseArea {
                                 id: mouse
-                                visible: lineup.linked
                                 y: lineup.standHeight - stand.pictureHeight
                                 width: parent.width
                                 height: parent.height - y

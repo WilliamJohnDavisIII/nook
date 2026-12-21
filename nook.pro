@@ -12,6 +12,8 @@ HEADERS += \
     src/launcher.h \
     src/library.h \
     src/preferences.h \
+    src/season.h \
+    src/sounds.h \
     src/theme.h \
     src/translator.h
 
@@ -23,6 +25,8 @@ SOURCES += \
     src/launcher.cpp \
     src/library.cpp \
     src/preferences.cpp \
+    src/season.cpp \
+    src/sounds.cpp \
     src/theme.cpp \
     src/translator.cpp
 

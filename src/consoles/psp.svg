@@ -1,16 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 200">
   <defs>
-    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b3c43"/><stop offset="1" stop-color="#141519"/></linearGradient>
-    <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a4a6e"/><stop offset=".55" stop-color="#1c2236"/><stop offset="1" stop-color="#2d3a5c"/></linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d3e45"/><stop offset=".25" stop-color="#232429"/><stop offset="1" stop-color="#0e0e11"/></linearGradient>
+    <linearGradient id="shoulder" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9c0cc"/><stop offset="1" stop-color="#5d626d"/></linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#47557c"/><stop offset=".5" stop-color="#1b2036"/><stop offset="1" stop-color="#2b3a66"/></linearGradient>
+    <radialGradient id="button" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#44454d"/><stop offset="1" stop-color="#141417"/></radialGradient>
+    <radialGradient id="nub" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#5a5b64"/><stop offset="1" stop-color="#1a1a1e"/></radialGradient>
+    <linearGradient id="pad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3b42"/><stop offset="1" stop-color="#17171a"/></linearGradient>
   </defs>
-  <!-- long and glossy black, rounded at both ends -->
-  <rect x="0" y="0" width="480" height="200" rx="96" fill="url(#body)"/>
-  <path d="M90 4 H390 Q440 4 466 40 Q430 14 390 14 H90 Q50 14 14 40 Q40 4 90 4Z" fill="#ffffff" opacity=".18"/>
-  <rect x="118" y="24" width="244" height="148" rx="4" fill="#0b0c0f"/>
-  <rect x="126" y="30" width="228" height="136" rx="2" fill="url(#screen)"/>
-  <path d="M126 30 H260 L200 166 H126Z" fill="#ffffff" opacity=".06"/>
-  <g fill="#0d0e11"><rect x="44" y="64" width="44" height="14" rx="3"/><rect x="59" y="49" width="14" height="44" rx="3"/></g>
-  <circle cx="66" cy="132" r="12" fill="#2a2b31"/><circle cx="66" cy="132" r="8" fill="#4a4b52"/>
-  <g fill="#0d0e11"><circle cx="414" cy="52" r="10"/><circle cx="414" cy="94" r="10"/><circle cx="393" cy="73" r="10"/><circle cx="435" cy="73" r="10"/></g>
-  <g fill="#5a5b63"><rect x="388" y="130" width="22" height="7" rx="3.5"/><rect x="418" y="130" width="22" height="7" rx="3.5"/></g>
+  <!-- the clear shoulder buttons along the top corners -->
+  <path d="M44 26 Q70 2 128 4 L130 18 L52 40Z" fill="url(#shoulder)" opacity=".85"/>
+  <path d="M436 26 Q410 2 352 4 L350 18 L428 40Z" fill="url(#shoulder)" opacity=".85"/>
+  <!-- long, black and glossy, rounded at both ends -->
+  <path d="M100 8 H380 Q476 8 476 100 Q476 192 380 192 H100 Q4 192 4 100 Q4 8 100 8Z" fill="url(#body)"/>
+  <path d="M100 8 H380 Q476 8 476 100 Q476 192 380 192 H100 Q4 192 4 100 Q4 8 100 8Z" fill="none" stroke="#000000" stroke-width="1.5" opacity=".6"/>
+  <path d="M104 12 H376 Q420 12 446 34 H34 Q60 12 104 12Z" fill="#8b8e99" opacity=".35"/>
+  <!-- the wide screen, with a streak of light across it -->
+  <rect x="122" y="26" width="236" height="140" rx="5" fill="#050506"/>
+  <rect x="130" y="34" width="220" height="124" rx="2" fill="url(#screen)"/>
+  <path d="M250 34 H318 L258 158 H190Z" fill="#ffffff" opacity=".07"/>
+  <path d="M130 34 H350 V40 H130Z" fill="#ffffff" opacity=".08"/>
+  <!-- d-pad and the little stick on the left -->
+  <g fill="url(#pad)"><rect x="44" y="64" width="54" height="18" rx="3"/><rect x="62" y="46" width="18" height="54" rx="3"/></g>
+  <circle cx="71" cy="73" r="4.5" fill="#0a0a0c"/>
+  <circle cx="74" cy="134" r="15" fill="#08080a"/><circle cx="74" cy="134" r="11" fill="url(#nub)"/>
+  <!-- four buttons on the right, each with a faint mark -->
+  <circle cx="409" cy="52" r="11.5" fill="url(#button)"/><circle cx="409" cy="96" r="11.5" fill="url(#button)"/><circle cx="387" cy="74" r="11.5" fill="url(#button)"/><circle cx="431" cy="74" r="11.5" fill="url(#button)"/>
+  <g fill="none" stroke-width="1.6" opacity=".85"><circle cx="409" cy="52" r="4.2" stroke="#6fd3a8"/><circle cx="409" cy="96" r="4.2" stroke="#7fa8f0"/><circle cx="387" cy="74" r="4.2" stroke="#e79ac0"/><circle cx="431" cy="74" r="4.2" stroke="#f08a7a"/></g>
+  <!-- the row of small buttons under the screen, the lights, the speakers -->
+  <g fill="#3c3d45"><rect x="150" y="172" width="20" height="7" rx="3.5"/><rect x="178" y="172" width="20" height="7" rx="3.5"/><rect x="206" y="172" width="20" height="7" rx="3.5"/><rect x="282" y="172" width="20" height="7" rx="3.5"/><rect x="310" y="172" width="20" height="7" rx="3.5"/></g>
+  <g fill="#2e2f36"><circle cx="396" cy="134" r="2.4"/><circle cx="406" cy="134" r="2.4"/><circle cx="416" cy="134" r="2.4"/><circle cx="401" cy="143" r="2.4"/><circle cx="411" cy="143" r="2.4"/></g>
+  <circle cx="440" cy="118" r="2.6" fill="#7de3a0"/>
 </svg>

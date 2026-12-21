@@ -2,7 +2,11 @@
 
 #include "library.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -21,27 +25,6 @@ constexpr int MaxConcurrent = 4;
 constexpr qint64 MissRetrySeconds = 7 * 24 * 60 * 60;
 constexpr qint64 MaxImageBytes = 16 * 1024 * 1024;
 
-// Reduces a title to what's left once naming style is gone, so that
-// "final_fantasy_7" and "Final Fantasy VII" compare equal, and so do
-// "The Legend of Zelda" and "Legend of Zelda, The".
-QString comparable(QString title) {
-    static const QRegularExpression leading(R"(^(the|a|an)\s+)", QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression trailing(R"(,\s*(the|a|an)\b)", QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression notWord(R"([^\p{L}\p{N}]+)", QRegularExpression::UseUnicodePropertiesOption);
-    title.remove(trailing);
-    title.remove(leading);
-    title.replace("&", " and ");
-    title.remove('\'');
-    title.replace(notWord, " ");
-    QStringList words = title.simplified().toLower().split(' ', Qt::SkipEmptyParts);
-    // Lone I and X stay words: Mega Man X isn't Mega Man 10.
-    static const QHash<QString, QString> numerals{{"ii", "2"},  {"iii", "3"}, {"iv", "4"},  {"v", "5"},   {"vi", "6"},  {"vii", "7"},
-                                                  {"viii", "8"}, {"ix", "9"},  {"xi", "11"}, {"xii", "12"}, {"xiii", "13"}};
-    for (auto &word : words)
-        word = numerals.value(word, word);
-    return words.join(' ');
-}
-
 // The title with tags gone and any subtitle kept apart: a server name uses
 // " - " or an underscore where the title had a colon.
 struct Titled {
@@ -52,12 +35,12 @@ Titled titled(QString name) {
     static const QRegularExpression tags(R"(\s*[\(\[].*$)");
     static const QRegularExpression subtitle(R"(\s+-\s+|_\s+|:\s+)");
     name.remove(tags);
-    return {comparable(name), comparable(name.section(subtitle, 0, 0))};
+    return {Library::comparable(name), Library::comparable(name.section(subtitle, 0, 0))};
 }
 
-QString siteUrl(const QString &base, const QString &system) {
-    return base + "/" + QString::fromLatin1(QUrl::toPercentEncoding(Library::systemById(system)->thumbnailSystem)) + "/Named_Boxarts/";
-}
+constexpr qint64 CatalogFreshSeconds = 7 * 24 * 60 * 60;
+// Asked again after this long without an answer, then again, then every half hour.
+constexpr int RetryMinutes[] = {2, 10, 30};
 }
 
 QStringList Artwork::parseCatalog(const QByteArray &indexPage) {
@@ -112,8 +95,57 @@ QString Artwork::closestBoxart(const QString &baseName, const QStringList &catal
     return best;
 }
 
-Artwork::Artwork(const QString &gamesRoot, const QString &cacheDirectory, const QString &baseUrl, QObject *parent)
-    : QObject(parent), m_gamesRoot(gamesRoot), m_cache(cacheDirectory), m_baseUrl(baseUrl) {}
+QStringList Artwork::parseGitHubTree(const QByteArray &json) {
+    QStringList names;
+    const auto entries = QJsonDocument::fromJson(json).object().value("tree").toArray();
+    for (const auto &value : entries) {
+        const QJsonObject entry = value.toObject();
+        const QString path = entry.value("path").toString();
+        if (entry.value("type").toString() == "blob" && path.endsWith(".png", Qt::CaseInsensitive) && !path.contains('/'))
+            names << path.chopped(4);
+    }
+    return names;
+}
+
+QString Artwork::gitHubTreeId(const QByteArray &json, const QString &folder) {
+    const auto entries = QJsonDocument::fromJson(json).object().value("tree").toArray();
+    for (const auto &value : entries) {
+        const QJsonObject entry = value.toObject();
+        if (entry.value("type").toString() == "tree" && entry.value("path").toString() == folder)
+            return entry.value("sha").toString();
+    }
+    return {};
+}
+
+Artwork::Step Artwork::nextStep(Outcome outcome, bool namesLeft, bool sourcesLeft, bool searched) {
+    if (outcome == Outcome::Picture)
+        return Step::Done;
+    // "Not there" under one name says nothing about the next name.
+    if (outcome == Outcome::NotThere && namesLeft)
+        return Step::NextName;
+    // A source that's down, or that has none of the names: the next one may.
+    if (sourcesLeft)
+        return Step::NextSource;
+    // Nobody had it by name. The list of what exists decides, and only it can
+    // say there's no art; without one this is "ask again later".
+    return searched ? Step::Later : Step::Search;
+}
+
+Artwork::Artwork(const QString &gamesRoot, const QString &cacheDirectory, const ArtSources &sources, QObject *parent)
+    : QObject(parent), m_gamesRoot(gamesRoot), m_cache(cacheDirectory), m_sources(sources) {
+    m_retry.setSingleShot(true);
+    connect(&m_retry, &QTimer::timeout, this, [this] {
+        const QList<Job> jobs = m_later.values();
+        m_later.clear();
+        for (auto job : jobs) {
+            job.left = job.names;
+            job.source = 0;
+            job.searched = false;
+            m_queue.enqueue(job);
+        }
+        pump();
+    });
+}
 
 QString Artwork::cachePath(const QString &system, const QString &baseName) const {
     const QByteArray hash = QCryptographicHash::hash(baseName.toUtf8(), QCryptographicHash::Sha1).toHex();
@@ -122,6 +154,10 @@ QString Artwork::cachePath(const QString &system, const QString &baseName) const
 
 QString Artwork::missPath(const QString &system, const QString &baseName) const {
     return cachePath(system, baseName) + ".none";
+}
+
+QString Artwork::catalogPath(const QString &system) const {
+    return QDir::cleanPath(m_cache + "/../catalogs/" + system + ".txt");
 }
 
 QString Artwork::cached(const QString &system, const QString &baseName) const {
@@ -134,15 +170,17 @@ QString Artwork::cached(const QString &system, const QString &baseName) const {
     return QFileInfo::exists(path) ? path : QString();
 }
 
-bool Artwork::recentlyMissed(const QString &system, const QString &baseName) const {
+bool Artwork::knownMissing(const QString &system, const QString &baseName) const {
     const QFileInfo miss(missPath(system, baseName));
     return miss.exists() && miss.lastModified().secsTo(QDateTime::currentDateTime()) < MissRetrySeconds;
 }
 
 void Artwork::request(const QString &key, const QString &system, const QString &baseName) {
-    if (recentlyMissed(system, baseName) || !Library::systemById(system))
+    if (knownMissing(system, baseName) || !Library::systemById(system) || m_later.contains(key))
         return;
-    m_queue.enqueue({key, system, baseName, Library::thumbnailCandidates(baseName)});
+    Job job{key, system, baseName, Library::thumbnailCandidates(baseName), {}, 0, false};
+    job.left = job.names;
+    m_queue.enqueue(job);
     pump();
 }
 
@@ -153,60 +191,82 @@ void Artwork::pump() {
     }
 }
 
-void Artwork::fetch(Job job) {
-    const QString name = job.candidates.takeFirst();
-    const QString url = siteUrl(m_baseUrl, job.system) + QString::fromLatin1(QUrl::toPercentEncoding(name)) + ".png";
-    QNetworkRequest request{QUrl(url)};
-    request.setHeader(QNetworkRequest::UserAgentHeader, "nook/0.1");
-    request.setTransferTimeout(15000);
-    QNetworkReply *reply = m_network.get(request);
+QNetworkRequest Artwork::requestFor(const QUrl &url, int timeoutMs) const {
+    QNetworkRequest request{url};
+    request.setHeader(QNetworkRequest::UserAgentHeader, "nook/" + QCoreApplication::applicationVersion());
+    request.setTransferTimeout(timeoutMs);
+    return request;
+}
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply, job]() mutable {
+QUrl Artwork::pictureUrl(const Job &job, const QString &name) const {
+    const QString file = QString::fromLatin1(QUrl::toPercentEncoding(name)) + ".png";
+    if (job.source == 0)
+        return QUrl(m_sources.gitHubFiles + "/" + Library::thumbnailRepo(job.system) + "/master/Named_Boxarts/" + file);
+    return QUrl(m_sources.libretro + "/" + QString::fromLatin1(QUrl::toPercentEncoding(Library::systemById(job.system)->thumbnailSystem))
+                + "/Named_Boxarts/" + file);
+}
+
+void Artwork::fetch(Job job) {
+    const QString name = job.left.takeFirst();
+    QNetworkReply *reply = m_network.get(requestFor(pictureUrl(job, name), 15000));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, job] {
         reply->deleteLater();
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const QByteArray body = reply->error() == QNetworkReply::NoError && reply->bytesAvailable() <= MaxImageBytes
                                     ? reply->readAll() : QByteArray();
-
-        // The server's answer decides this file; a picture must really decode
-        // before it's trusted, since it's about to be drawn on screen.
+        // A picture must really decode before it's trusted, since it's about
+        // to be drawn on screen.
         if (!body.isEmpty() && !QImage::fromData(body).isNull()) {
             const QString target = cachePath(job.system, job.baseName);
             QDir().mkpath(QFileInfo(target).absolutePath());
             QSaveFile file(target);
-            if (file.open(QIODevice::WriteOnly) && file.write(body) == body.size() && file.commit())
+            if (file.open(QIODevice::WriteOnly) && file.write(body) == body.size() && file.commit()) {
                 emit ready(job.key, target);
-            --m_active;
-            pump();
-            return;
+                after(job, Outcome::Picture);
+                return;
+            }
         }
-
-        if (status == 404 && !job.candidates.isEmpty()) {
-            fetch(job);
-            return;
-        }
-
-        // Every guess missed, so ask the server what it does have, once.
-        if (status == 404 && !job.searched) {
-            job.searched = true;
-            search(job);
-            --m_active;
-            pump();
-            return;
-        }
-
-        finish(job, status == 404);
+        after(job, status == 404 ? Outcome::NotThere : Outcome::NoAnswer);
     });
+}
+
+void Artwork::after(Job job, Outcome outcome) {
+    switch (nextStep(outcome, !job.left.isEmpty(), job.source == 0, job.searched)) {
+    case Step::Done:
+        m_retries = 0;
+        --m_active;
+        break;
+    case Step::NextName:
+        fetch(job);
+        return;
+    case Step::NextSource:
+        job.source = 1;
+        job.left = job.names;
+        fetch(job);
+        return;
+    case Step::Search:
+        job.searched = true;
+        --m_active;
+        search(job);
+        break;
+    case Step::Later:
+        --m_active;
+        later(job);
+        break;
+    }
+    pump();
 }
 
 void Artwork::search(Job job) {
     if (m_catalogs.contains(job.system)) {
         const QString match = closestBoxart(job.baseName, m_catalogs.value(job.system));
         if (match.isEmpty()) {
-            ++m_active;
-            finish(job, true);
+            remember(job);
             return;
         }
-        job.candidates = {match};
+        job.names = {match};
+        job.left = job.names;
+        job.source = 0;
         m_queue.prepend(job);
         return;
     }
@@ -217,33 +277,119 @@ void Artwork::search(Job job) {
 }
 
 void Artwork::fetchCatalog(const QString &system) {
-    QNetworkRequest request{QUrl(siteUrl(m_baseUrl, system))};
-    request.setHeader(QNetworkRequest::UserAgentHeader, "nook/0.1");
-    request.setTransferTimeout(30000);
-    QNetworkReply *reply = m_network.get(request);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, system] {
-        reply->deleteLater();
-        const QList<Job> waiting = m_waiting.take(system);
-        // No list means no answer, not "no art", so these get tried again next time.
-        if (reply->error() != QNetworkReply::NoError)
+    QFile saved(catalogPath(system));
+    const QFileInfo info(saved);
+    if (info.exists() && info.lastModified().secsTo(QDateTime::currentDateTime()) < CatalogFreshSeconds
+        && saved.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        catalogArrived(system, QString::fromUtf8(saved.readAll()).split('\n', Qt::SkipEmptyParts));
+        return;
+    }
+    fetchCatalogFromGitHub(system);
+}
+
+// Two small questions to GitHub: where the covers folder is, then what's in it.
+void Artwork::fetchCatalogFromGitHub(const QString &system) {
+    const QString repo = m_sources.gitHubApi + "/" + Library::thumbnailRepo(system);
+    QNetworkReply *root = m_network.get(requestFor(QUrl(repo + "/git/trees/master"), 30000));
+    connect(root, &QNetworkReply::finished, this, [this, root, repo, system] {
+        root->deleteLater();
+        const QString id = root->error() == QNetworkReply::NoError ? gitHubTreeId(root->readAll(), "Named_Boxarts") : QString();
+        if (id.isEmpty()) {
+            fetchCatalogFromLibretro(system, true);
             return;
-        m_catalogs.insert(system, parseCatalog(reply->readAll()));
-        for (const auto &job : waiting)
-            search(job);
-        pump();
+        }
+        QNetworkReply *folder = m_network.get(requestFor(QUrl(repo + "/git/trees/" + id), 30000));
+        connect(folder, &QNetworkReply::finished, this, [this, folder, system] {
+            folder->deleteLater();
+            const QByteArray json = folder->error() == QNetworkReply::NoError ? folder->readAll() : QByteArray();
+            // A list cut short by GitHub would look like art that isn't there.
+            const bool whole = !json.isEmpty() && !QJsonDocument::fromJson(json).object().value("truncated").toBool();
+            const QStringList names = whole ? parseGitHubTree(json) : QStringList();
+            if (names.isEmpty())
+                fetchCatalogFromLibretro(system, true);
+            else
+                catalogArrived(system, names);
+        });
     });
 }
 
-// Only a clear "not there" is remembered. A dropped connection isn't the game's
-// fault, so that one gets tried again next time.
-void Artwork::finish(const Job &job, bool remember) {
-    if (remember) {
-        const QString miss = missPath(job.system, job.baseName);
-        QDir().mkpath(QFileInfo(miss).absolutePath());
-        QFile marker(miss);
-        if (marker.open(QIODevice::WriteOnly))
-            marker.close();
+void Artwork::fetchCatalogFromLibretro(const QString &system, bool) {
+    const QUrl url(m_sources.libretro + "/" + QString::fromLatin1(QUrl::toPercentEncoding(Library::systemById(system)->thumbnailSystem))
+                   + "/Named_Boxarts/");
+    QNetworkReply *reply = m_network.get(requestFor(url, 30000));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, system] {
+        reply->deleteLater();
+        const QStringList names = reply->error() == QNetworkReply::NoError ? parseCatalog(reply->readAll()) : QStringList();
+        if (names.isEmpty())
+            catalogMissing(system);
+        else
+            catalogArrived(system, names);
+    });
+}
+
+void Artwork::catalogArrived(const QString &system, const QStringList &names) {
+    // A new list may hold covers that weren't there before: anything marked
+    // missing for this system gets another look.
+    const QString path = catalogPath(system);
+    QFile old(path);
+    const QStringList before = old.open(QIODevice::ReadOnly | QIODevice::Text)
+                                   ? QString::fromUtf8(old.readAll()).split('\n', Qt::SkipEmptyParts) : QStringList();
+    old.close();
+    if (before != names) {
+        QDir().mkpath(QFileInfo(path).absolutePath());
+        QSaveFile file(path);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Text)) {
+            file.write(names.join('\n').toUtf8() + '\n');
+            file.commit();
+        }
+        const auto misses = QDir(m_cache + "/" + system).entryInfoList({"*.none"}, QDir::Files);
+        for (const auto &miss : misses)
+            QFile::remove(miss.absoluteFilePath());
+    } else {
+        // Still the same list: it's fresh again for another week.
+        QFile(path).setFileTime(QDateTime::currentDateTime(), QFileDevice::FileModificationTime);
     }
-    --m_active;
+    m_catalogs.insert(system, names);
+    for (const auto &job : m_waiting.take(system))
+        search(job);
     pump();
+}
+
+void Artwork::catalogMissing(const QString &system) {
+    // No fresh list from anywhere: an old one is still better than none.
+    QFile saved(catalogPath(system));
+    if (saved.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const QStringList names = QString::fromUtf8(saved.readAll()).split('\n', Qt::SkipEmptyParts);
+        if (!names.isEmpty()) {
+            m_catalogs.insert(system, names);
+            for (const auto &job : m_waiting.take(system))
+                search(job);
+            pump();
+            return;
+        }
+    }
+    for (const auto &job : m_waiting.take(system))
+        later(job);
+}
+
+// Only the list saying so makes art missing.
+void Artwork::remember(const Job &job) {
+    const QString miss = missPath(job.system, job.baseName);
+    QDir().mkpath(QFileInfo(miss).absolutePath());
+    QFile marker(miss);
+    if (marker.open(QIODevice::WriteOnly))
+        marker.close();
+}
+
+void Artwork::later(const Job &job) {
+    m_later.insert(job.key, job);
+    retryLater();
+}
+
+void Artwork::retryLater() {
+    if (m_retry.isActive())
+        return;
+    const int minutes = RetryMinutes[std::min<int>(m_retries, std::size(RetryMinutes) - 1)];
+    ++m_retries;
+    m_retry.start(minutes * 60 * 1000);
 }

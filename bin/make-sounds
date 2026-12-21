@@ -3,6 +3,7 @@
 # Round, close and quiet: the ring of a struck metal bar with the edge taken off.
 import math
 import pathlib
+import random
 import struct
 import wave
 
@@ -55,3 +56,86 @@ folder = pathlib.Path(__file__).resolve().parent.parent / "src" / "sounds"
 render(folder / "move.wav", .70, 262, .045, .055, .20, .55, .28, 1500)
 # The same voice a fourth lower and a little longer, for changing shelves.
 render(folder / "shelf.wav", .85, 196, .045, .07, .25, .55, .28, 1300)
+
+
+def save(path, samples, level):
+    peak = max(abs(s) for s in samples)
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(RATE)
+        out.writeframes(b"".join(struct.pack("<h", int(s / peak * level * 32767)) for s in samples))
+
+
+def air(seconds, shape, low, high, seed):
+    # Noise with both ends rounded off: breath, card on card, plastic. The two
+    # cutoffs can move, as (from, to).
+    noise = random.Random(seed)
+    count = int(RATE * seconds)
+    a = b = c = d = 0.0
+    samples = []
+    for i in range(count):
+        t = i / count
+        top = 1 - math.exp(-2 * math.pi * (high[0] + (high[1] - high[0]) * t) / RATE)
+        floor = 1 - math.exp(-2 * math.pi * (low[0] + (low[1] - low[0]) * t) / RATE)
+        a += top * (noise.uniform(-1, 1) - a)
+        b += top * (a - b)
+        c += floor * (b - c)
+        d += floor * (c - d)
+        samples.append((b - d) * shape(t))
+    return samples
+
+
+def hump(peak):
+    # Up to its loudest at peak, then away, with no corners.
+    return lambda t: (math.sin(math.pi / 2 * t / peak) if t < peak else math.cos(math.pi / 2 * (t - peak) / (1 - peak))) ** 2
+
+
+def add(samples, other, at=0.0, gain=1.0):
+    start = int(at * RATE)
+    samples += [0.0] * max(0, start + len(other) - len(samples))
+    for i, s in enumerate(other):
+        samples[start + i] += s * gain
+    return samples
+
+
+def level(samples):
+    peak = max(abs(s) for s in samples)
+    return [s / peak for s in samples]
+
+
+def knock(base, decay, seconds):
+    # Something with weight landing: a low note that drops as it dies.
+    phase, samples = 0.0, []
+    for i in range(int(RATE * seconds)):
+        t = i / RATE
+        phase += 2 * math.pi * base * (1 + 0.7 * math.exp(-t / 0.018)) / RATE
+        samples.append(min(1.0, t / 0.002) * math.exp(-t / decay) * math.sin(phase) * min(1.0, (seconds - t) / 0.03))
+    return samples
+
+
+# A box coming off the shelf: card brushing past card, and its own small weight.
+save(folder / "lift.wav", add(level(air(.26, hump(.4), (300, 500), (900, 2400), 1)), level(knock(150, .05, .2)), .01, .45), .15)
+# Turning it over.
+save(folder / "flip.wav", add(level(air(.20, hump(.3), (400, 700), (1500, 3000), 2)), level(air(.09, hump(.15), (300, 300), (1800, 900), 3)), .19, .8), .14)
+# What's inside sliding out.
+save(folder / "slide.wav", level(air(.42, hump(.55), (500, 900), (1400, 3200), 4)), .14)
+# Home: two clicks close together over a soft thump.
+insert = level(knock(92, .075, .34))
+add(insert, level(air(.03, hump(.1), (900, 900), (5000, 3000), 5)), .0, .5)
+add(insert, level(air(.04, hump(.1), (700, 700), (3600, 2400), 6)), .055, .38)
+save(folder / "insert.wav", insert, .42)
+# A breath that goes round without a seam: its end fades into its beginning.
+breath = air(1.9, lambda t: 1 + .22 * math.sin(6 * math.pi * t), (260, 260), (1500, 1500), 7)
+lap = int(RATE * .4)
+body = breath[lap:]
+for i in range(lap):
+    mix = i / lap
+    body[len(body) - lap + i] = body[len(body) - lap + i] * math.cos(mix * math.pi / 2) + breath[i] * math.sin(mix * math.pi / 2)
+save(folder / "blow.wav", body, .17)
+# Wrap coming away: a long pull with crackles all through it.
+peel = level(air(.55, hump(.6), (900, 1500), (3000, 5200), 8))
+crackle = random.Random(9)
+for _ in range(34):
+    add(peel, level(air(.006 + crackle.random() * .008, hump(.2), (1500, 1500), (6000, 5000), crackle.random())), crackle.random() * .5, .25 + crackle.random() * .5)
+save(folder / "peel.wav", peel, .15)

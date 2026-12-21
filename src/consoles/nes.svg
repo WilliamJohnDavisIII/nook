@@ -1,24 +1,38 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 200">
   <defs>
-    <linearGradient id="top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2e0dc"/><stop offset="1" stop-color="#c6c3be"/></linearGradient>
-    <linearGradient id="front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bdbab4"/><stop offset="1" stop-color="#8f8c87"/></linearGradient>
-    <linearGradient id="dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a494e"/><stop offset="1" stop-color="#2a292d"/></linearGradient>
-    <linearGradient id="port" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#26252a"/><stop offset="1" stop-color="#47464c"/></linearGradient>
+    <linearGradient id="top" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e4e2dc"/><stop offset="1" stop-color="#c9c6be"/></linearGradient>
+    <linearGradient id="door" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d3d0c8"/><stop offset="1" stop-color="#b3b0a7"/></linearGradient>
+    <linearGradient id="band" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a484b"/><stop offset="1" stop-color="#2a292c"/></linearGradient>
+    <linearGradient id="ridge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#55535a"/><stop offset="1" stop-color="#3a393e"/></linearGradient>
+    <linearGradient id="button" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2dfd8"/><stop offset="1" stop-color="#b9b6ae"/></linearGradient>
+    <linearGradient id="port" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#101012"/><stop offset="1" stop-color="#232226"/></linearGradient>
+    <linearGradient id="foot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a3a098"/><stop offset="1" stop-color="#7f7c75"/></linearGradient>
   </defs>
-  <!-- a flat box: lid, then the front with its darker lower band -->
-  <path d="M40 20 H440 L470 70 H10Z" fill="url(#top)"/>
-  <path d="M10 70 H470 V186 Q470 200 456 200 H24 Q10 200 10 186Z" fill="url(#front)"/>
-  <path d="M10 70 H470 V76 H10Z" fill="#f6f5f2" opacity=".7"/>
-  <!-- the cartridge door on the lid, and the ridges across it -->
-  <path d="M120 28 H360 L372 58 H108Z" fill="#a9a6a1"/>
-  <path d="M128 32 H352 L360 54 H120Z" fill="url(#dark)"/>
-  <g fill="#1d1c20" opacity=".7"><rect x="140" y="38" width="200" height="2"/><rect x="138" y="44" width="204" height="2"/></g>
-  <!-- the dark band, power and reset, and two controller ports -->
-  <rect x="10" y="132" width="460" height="56" fill="url(#dark)"/>
-  <rect x="10" y="132" width="460" height="3" fill="#6a696e"/>
-  <rect x="36" y="146" width="44" height="26" rx="3" fill="#cfccc6"/><rect x="92" y="146" width="44" height="26" rx="3" fill="#cfccc6"/>
-  <circle cx="58" cy="122" r="4" fill="#e0524a"/>
-  <rect x="168" y="146" width="48" height="28" rx="5" fill="url(#port)"/><rect x="230" y="146" width="48" height="28" rx="5" fill="url(#port)"/>
-  <g fill="#7f7c76"><circle cx="184" cy="160" r="3"/><circle cx="200" cy="160" r="3"/><circle cx="246" cy="160" r="3"/><circle cx="262" cy="160" r="3"/></g>
-  <g fill="#77746f"><rect x="320" y="94" width="128" height="4" rx="2"/><rect x="320" y="104" width="128" height="4" rx="2"/><rect x="320" y="114" width="128" height="4" rx="2"/></g>
+  <!-- the lid: pale grey, with the darker ridged half toward the back right -->
+  <path d="M58 8 H422 L470 58 H10Z" fill="url(#top)"/>
+  <path d="M250 14 H416 L452 52 H262Z" fill="url(#ridge)"/>
+  <g stroke="#2b2a2e" stroke-width="2.2" opacity=".8"><path d="M254 22 H424"/><path d="M256 30 H431"/><path d="M258 38 H439"/><path d="M260 46 H446"/></g>
+  <path d="M64 14 H236 L238 20 H60Z" fill="#f4f2ee" opacity=".7"/>
+  <path d="M10 58 H470 V63 H10Z" fill="#f2f0ec"/>
+  <!-- the front flap the game goes in behind -->
+  <path d="M10 63 H470 V116 H10Z" fill="url(#door)"/>
+  <path d="M26 70 H454 V110 H26Z" fill="none" stroke="#9a978f" stroke-width="1.5"/>
+  <path d="M26 106 H454 V110 H26Z" fill="#8e8b84" opacity=".7"/>
+  <path d="M28 72 H452 V75 H28Z" fill="#ecebe6" opacity=".7"/>
+  <!-- the dark band: light, power and reset, two controller ports -->
+  <path d="M10 116 H470 V176 H10Z" fill="url(#band)"/>
+  <path d="M10 116 H470 V119 H10Z" fill="#6a686c"/>
+  <circle cx="36" cy="146" r="5" fill="#ff5a4d"/><circle cx="34.6" cy="144.6" r="1.8" fill="#ffd0c9"/>
+  <rect x="54" y="132" width="52" height="28" rx="3" fill="url(#button)"/><rect x="60" y="149" width="40" height="4" rx="1" fill="#c0392f"/>
+  <rect x="114" y="132" width="52" height="28" rx="3" fill="url(#button)"/><rect x="120" y="149" width="40" height="4" rx="1" fill="#c0392f"/>
+  <path d="M54 157 H106 V160 Q106 160 103 160 H57 Q54 160 54 157Z" fill="#8f8c85"/><path d="M114 157 H166 V160 H114Z" fill="#8f8c85"/>
+  <g>
+    <path d="M300 128 H354 Q360 128 360 134 V158 Q360 164 354 164 H306 Q294 164 294 152 V134 Q294 128 300 128Z" fill="url(#port)"/>
+    <path d="M378 128 H432 Q438 128 438 134 V158 Q438 164 432 164 H384 Q372 164 372 152 V134 Q372 128 378 128Z" fill="url(#port)"/>
+    <g fill="#8c8a8f"><circle cx="312" cy="140" r="2.6"/><circle cx="326" cy="140" r="2.6"/><circle cx="340" cy="140" r="2.6"/><circle cx="319" cy="152" r="2.6"/><circle cx="333" cy="152" r="2.6"/><circle cx="347" cy="152" r="2.6"/><circle cx="350" cy="140" r="2.6"/></g>
+    <g fill="#8c8a8f"><circle cx="390" cy="140" r="2.6"/><circle cx="404" cy="140" r="2.6"/><circle cx="418" cy="140" r="2.6"/><circle cx="397" cy="152" r="2.6"/><circle cx="411" cy="152" r="2.6"/><circle cx="425" cy="152" r="2.6"/><circle cx="428" cy="140" r="2.6"/></g>
+  </g>
+  <!-- the pale lip it sits on -->
+  <path d="M10 176 H470 V188 Q470 198 460 198 H20 Q10 198 10 188Z" fill="url(#foot)"/>
+  <path d="M10 176 H470 V179 H10Z" fill="#c4c1b9"/>
 </svg>

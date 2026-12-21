@@ -89,6 +89,42 @@ QString Launcher::discRecordFolder(const QString &retroarchConfig, const QString
     return setting("sort_savefiles_enable") == "true" ? folder + "/Beetle PSX HW" : folder;
 }
 
+QString Launcher::runtimeLogFolder(const QString &retroarchConfig, const QString &home) {
+    const auto setting = [&](const char *name) {
+        const QRegularExpression line(QStringLiteral(R"re(^\s*%1\s*=\s*"([^"]*)")re").arg(QLatin1String(name)),
+                                      QRegularExpression::MultilineOption);
+        const QString folder = line.match(retroarchConfig).captured(1);
+        if (folder.isEmpty() || folder == "default" || folder.startsWith(':'))
+            return QString();
+        return folder.startsWith('~') ? home + folder.mid(1) : folder;
+    };
+    const QString logs = setting("runtime_log_directory");
+    if (!logs.isEmpty())
+        return logs;
+    const QString playlists = setting("playlist_directory");
+    return (playlists.isEmpty() ? home + "/.config/retroarch/playlists" : playlists) + "/logs";
+}
+
+QString Launcher::preflight(const QString &system, const QString &path) const {
+    return plan(system, path, m_paths).problem;
+}
+
+bool Launcher::ready(const QString &system, const QString &path) {
+    const QString problem = preflight(system, path);
+    if (!problem.isEmpty())
+        setError(problem);
+    return problem.isEmpty();
+}
+
+QString Launcher::emulatorFor(const QString &system) const {
+    if (system == "ps2")
+        return "ARMSX2";
+    if (system == "wii" || (system == "gc" && !m_paths.dolphin.isEmpty()))
+        return "Dolphin";
+    const SystemInfo *info = Library::systemById(system);
+    return info ? "RetroArch, " + Library::coreName(info->core) : QString();
+}
+
 void Launcher::startOnDisc(const QString &playlist, int index, const QString &discFile) {
     if (m_paths.discRecords.isEmpty())
         return;
@@ -250,6 +286,14 @@ Launcher::Launcher(const LaunchPaths &paths, QObject *parent) : QObject(parent),
     m_killTimer.setSingleShot(true);
     m_killTimer.setInterval(StopGraceMs);
     connect(&m_killTimer, &QTimer::timeout, this, [this] { signalGroup(SIGKILL); });
+    m_openedTimer.setSingleShot(true);
+    m_openedTimer.setInterval(EarlyExitMs);
+    connect(&m_openedTimer, &QTimer::timeout, this, [this] {
+        m_opened = true;
+        emit opened();
+    });
+    m_minute.setInterval(60000);
+    connect(&m_minute, &QTimer::timeout, this, &Launcher::countTime);
 }
 
 Launcher::~Launcher() {
@@ -269,6 +313,14 @@ void Launcher::setError(const QString &error) {
 
 void Launcher::clearError() {
     setError({});
+}
+
+void Launcher::countTime() {
+    const qint64 seconds = m_elapsed.elapsed() / 1000 - m_counted;
+    if (seconds <= 0)
+        return;
+    m_counted += seconds;
+    emit played(seconds);
 }
 
 void Launcher::signalGroup(int signal) {
@@ -311,6 +363,8 @@ bool Launcher::launch(const QString &system, const QString &path) {
     connect(process, &QProcess::errorOccurred, this, [this, process, plan](QProcess::ProcessError error) {
         if (error != QProcess::FailedToStart)
             return;
+        m_openedTimer.stop();
+        m_minute.stop();
         setError(tr("%1 couldn't start.").arg(QFileInfo(plan.program).fileName()));
         process->deleteLater();
         m_process = nullptr;
@@ -319,7 +373,16 @@ bool Launcher::launch(const QString &system, const QString &path) {
 
     connect(process, &QProcess::finished, this, [this, process, plan](int code, QProcess::ExitStatus status) {
         m_killTimer.stop();
-        if (isFailedStart(m_elapsed.elapsed(), code, status, m_stopRequested)) {
+        m_openedTimer.stop();
+        m_minute.stop();
+        const bool failed = isFailedStart(m_elapsed.elapsed(), code, status, m_stopRequested);
+        if (!m_opened && !failed) {
+            m_opened = true;
+            emit opened();
+        }
+        if (m_opened)
+            countTime();
+        if (failed) {
             const QString tail = QString::fromUtf8(process->property("tail").toByteArray()).trimmed().right(400);
             setError(tail.isEmpty() ? tr("%1 closed right away.").arg(QFileInfo(plan.program).fileName())
                                     : tr("%1 closed right away:\n%2").arg(QFileInfo(plan.program).fileName(), tail));
@@ -332,6 +395,10 @@ bool Launcher::launch(const QString &system, const QString &path) {
     m_stopRequested = false;
     m_process = process;
     m_elapsed.start();
+    m_opened = false;
+    m_counted = 0;
+    m_openedTimer.start();
+    m_minute.start();
     clearError();
     process->start();
     emit runningChanged();

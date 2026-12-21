@@ -4,14 +4,44 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QKeyEvent>
 #include <SDL3/SDL.h>
+#include <algorithm>
+#include <cstdlib>
 #include <limits>
 
 namespace {
-constexpr qint64 RepeatDelayMs = 380;
-constexpr qint64 RepeatRateMs = 140;
 constexpr qint64 ExitHoldMs = 1000;
-constexpr Sint16 StickThreshold = 18000;
+constexpr int StickPush = 18000;
+constexpr int StickRelease = 11000;
+}
+
+StickDirection StickDirection::from(int stickX, int stickY, StickDirection was) {
+    const auto pointed = [](int value, int before) {
+        const int threshold = before != 0 && (value > 0) == (before > 0) ? StickRelease : StickPush;
+        return value > threshold ? 1 : value < -threshold ? -1 : 0;
+    };
+    StickDirection now{pointed(stickX, was.x), pointed(stickY, was.y)};
+    if (now.x != 0 && now.y != 0) {
+        if (std::abs(stickX) >= std::abs(stickY))
+            now.y = 0;
+        else
+            now.x = 0;
+    }
+    return now;
+}
+
+void InputInterpreter::hold(Held &held, int direction, qint64 nowMs, const Pace &pace, const char *back,
+                            const char *forth, QStringList &out) {
+    if (direction != held.direction) {
+        held = {direction, nowMs + pace.delay, 0};
+        if (direction != 0)
+            out << QLatin1String(direction < 0 ? back : forth);
+    } else if (direction != 0 && nowMs >= held.next) {
+        out << QLatin1String(direction < 0 ? back : forth);
+        ++held.repeats;
+        held.next = nowMs + (held.repeats >= pace.fastAfter ? pace.fastRate : pace.rate);
+    }
 }
 
 void InputInterpreter::edge(bool now, bool &was, const char *action, QStringList &out) {
@@ -28,8 +58,9 @@ QStringList InputInterpreter::update(const InputFrame &frame, qint64 nowMs, bool
     if (m_wasRunning && !gameRunning) {
         m_was = frame;
         // A direction still held waits to be let go before it counts again.
-        m_heldDirection = frame.left == frame.right ? 0 : frame.left ? -1 : 1;
-        m_nextRepeat = std::numeric_limits<qint64>::max();
+        m_along = {frame.left == frame.right ? 0 : frame.left ? -1 : 1, std::numeric_limits<qint64>::max(), 0};
+        m_between = {frame.up == frame.down ? 0 : frame.up ? -1 : 1, std::numeric_limits<qint64>::max(), 0};
+        m_playDown = false;
         m_comboStarted = -1;
         m_comboFired = false;
         m_wasRunning = false;
@@ -38,6 +69,7 @@ QStringList InputInterpreter::update(const InputFrame &frame, qint64 nowMs, bool
     m_wasRunning = gameRunning;
 
     if (gameRunning) {
+        m_playDown = false;
         // Held, not tapped: PS1 and PS2 games use Select and Start themselves.
         if (frame.select && frame.start) {
             if (m_comboStarted < 0)
@@ -54,31 +86,27 @@ QStringList InputInterpreter::update(const InputFrame &frame, qint64 nowMs, bool
         return actions;
     }
 
-    const int direction = frame.left == frame.right ? 0 : frame.left ? -1 : 1;
-    if (direction != m_heldDirection) {
-        m_heldDirection = direction;
-        if (direction != 0) {
-            actions << (direction < 0 ? "left" : "right");
-            m_nextRepeat = nowMs + RepeatDelayMs;
-        }
-    } else if (direction != 0 && nowMs >= m_nextRepeat) {
-        actions << (direction < 0 ? "left" : "right");
-        m_nextRepeat = nowMs + RepeatRateMs;
-    }
-
-    edge(frame.up, m_was.up, "systemPrevious", actions);
-    edge(frame.down, m_was.down, "systemNext", actions);
-    edge(frame.shoulderLeft, m_was.shoulderLeft, "shelfPrevious", actions);
-    edge(frame.shoulderRight, m_was.shoulderRight, "shelfNext", actions);
+    // Along a shelf it picks up speed. Between shelves it keeps an even pace,
+    // about as fast as one shelf can follow another.
+    hold(m_along, frame.left == frame.right ? 0 : frame.left ? -1 : 1, nowMs, {380, 140, 75, 7}, "left", "right",
+         actions);
+    hold(m_between, frame.up == frame.down ? 0 : frame.up ? -1 : 1, nowMs, {420, 300, 300, 1}, "shelfUp",
+         "shelfDown", actions);
+    edge(frame.shoulderLeft, m_was.shoulderLeft, "familyPrevious", actions);
+    edge(frame.shoulderRight, m_was.shoulderRight, "familyNext", actions);
+    if (frame.south && !m_was.south)
+        m_playDown = true;
     edge(frame.south, m_was.south, "play", actions);
+    if (!frame.south && m_playDown) {
+        m_playDown = false;
+        actions << "playReleased";
+    }
     edge(frame.east, m_was.east, "back", actions);
     edge(frame.north, m_was.north, "music", actions);
-    edge(frame.west, m_was.west, "discs", actions);
+    edge(frame.west, m_was.west, "pickUp", actions);
     edge(frame.start, m_was.start, "help", actions);
-    m_was.left = frame.left;
-    m_was.right = frame.right;
-    m_was.west = frame.west;
-    m_was.select = frame.select;
+    edge(frame.select, m_was.select, "search", actions);
+    m_was = frame;
     return actions;
 }
 
@@ -129,8 +157,45 @@ Gamepad::~Gamepad() {
 void Gamepad::setGameRunning(bool running) {
     if (running == m_gameRunning)
         return;
+    if (running)
+        stopRumble();
     m_gameRunning = running;
     emit gameRunningChanged();
+}
+
+void Gamepad::rumble(double deep, double light, int ms) {
+    if (!m_rumbleEnabled || m_gameRunning || !inUse())
+        return;
+    const auto strength = [](double value) { return Uint16(std::clamp(value, 0.0, 1.0) * 65535); };
+    // Pads without motors say no, which is fine.
+    for (void *pad : std::as_const(m_pads))
+        SDL_RumbleGamepad(static_cast<SDL_Gamepad *>(pad), strength(deep), strength(light), Uint32(std::max(0, ms)));
+}
+
+void Gamepad::stopRumble() {
+    for (void *pad : std::as_const(m_pads))
+        SDL_RumbleGamepad(static_cast<SDL_Gamepad *>(pad), 0, 0, 0);
+}
+
+void Gamepad::setInUse(bool inUse) {
+    if (inUse == m_inUse)
+        return;
+    m_inUse = inUse;
+    emit inUseChanged();
+}
+
+// Watches the whole app for the keyboard. Shortcuts swallow a key going down but
+// say nothing of it coming up, and holding confirm needs both.
+bool Gamepad::eventFilter(QObject *, QEvent *event) {
+    if (event->type() == QEvent::KeyPress || event->type() == QEvent::ShortcutOverride
+        || event->type() == QEvent::MouseButtonPress) {
+        setInUse(false);
+    } else if (event->type() == QEvent::KeyRelease) {
+        const auto *key = static_cast<QKeyEvent *>(event);
+        if (!key->isAutoRepeat() && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter || key->key() == Qt::Key_Space))
+            emit confirmReleased();
+    }
+    return false;
 }
 
 void Gamepad::refreshPads() {
@@ -149,7 +214,9 @@ void Gamepad::refreshPads() {
     m_sdlName = m_pads.isEmpty() ? QString()
                                  : QString::fromUtf8(SDL_GetGamepadName(static_cast<SDL_Gamepad *>(m_pads.first())));
     m_nintendoLayout = usesNintendoLayout(m_name);
+    m_inUse = !m_pads.isEmpty();
     emit connectedChanged();
+    emit inUseChanged();
 }
 
 void Gamepad::poll() {
@@ -169,15 +236,21 @@ void Gamepad::poll() {
         m_timer.setInterval(interval);
 
     InputFrame frame;
+    int stickX = 0, stickY = 0;
     for (void *handle : std::as_const(m_pads)) {
         auto *pad = static_cast<SDL_Gamepad *>(handle);
         const auto button = [pad](SDL_GamepadButton which) { return SDL_GetGamepadButton(pad, which); };
-        const Sint16 stickX = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);
-        const Sint16 stickY = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
-        frame.left |= button(SDL_GAMEPAD_BUTTON_DPAD_LEFT) || stickX < -StickThreshold;
-        frame.right |= button(SDL_GAMEPAD_BUTTON_DPAD_RIGHT) || stickX > StickThreshold;
-        frame.up |= button(SDL_GAMEPAD_BUTTON_DPAD_UP) || stickY < -StickThreshold;
-        frame.down |= button(SDL_GAMEPAD_BUTTON_DPAD_DOWN) || stickY > StickThreshold;
+        // With more than one pad, whichever stick is pushed furthest.
+        const int x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);
+        const int y = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
+        if (std::max(std::abs(x), std::abs(y)) > std::max(std::abs(stickX), std::abs(stickY))) {
+            stickX = x;
+            stickY = y;
+        }
+        frame.left |= button(SDL_GAMEPAD_BUTTON_DPAD_LEFT);
+        frame.right |= button(SDL_GAMEPAD_BUTTON_DPAD_RIGHT);
+        frame.up |= button(SDL_GAMEPAD_BUTTON_DPAD_UP);
+        frame.down |= button(SDL_GAMEPAD_BUTTON_DPAD_DOWN);
         frame.south |= button(m_nintendoLayout ? SDL_GAMEPAD_BUTTON_EAST : SDL_GAMEPAD_BUTTON_SOUTH);
         frame.east |= button(m_nintendoLayout ? SDL_GAMEPAD_BUTTON_SOUTH : SDL_GAMEPAD_BUTTON_EAST);
         frame.north |= button(SDL_GAMEPAD_BUTTON_NORTH);
@@ -188,9 +261,21 @@ void Gamepad::poll() {
         frame.start |= button(SDL_GAMEPAD_BUTTON_START);
     }
 
+    m_stick = StickDirection::from(stickX, stickY, m_stick);
+    frame.left |= m_stick.x < 0;
+    frame.right |= m_stick.x > 0;
+    frame.up |= m_stick.y < 0;
+    frame.down |= m_stick.y > 0;
+
     const auto actions = m_interpreter.update(frame, QDateTime::currentMSecsSinceEpoch(), m_gameRunning);
     if (!m_gameRunning && !active)
         return;
-    for (const auto &name : actions)
-        emit action(name);
+    if (!m_gameRunning && !actions.isEmpty())
+        setInUse(true);
+    for (const auto &name : actions) {
+        if (name == QLatin1String("playReleased"))
+            emit confirmReleased();
+        else
+            emit action(name);
+    }
 }

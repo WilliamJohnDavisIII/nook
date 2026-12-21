@@ -147,6 +147,28 @@ Item {
         }
     }
 
+    // The hour outside: amber low down at dawn and dusk, a cool dark from above at
+    // night, and Halloween's own glow.
+    Rectangle {
+        anchors.fill: parent
+        opacity: season.day === "halloween" ? 1 : season.warmth * 0.55
+        visible: opacity > 0
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Qt.rgba(0.85, 0.42, 0.3, 0.1) }
+            GradientStop { position: 1.0; color: Qt.rgba(0.98, 0.6, 0.24, 0.9) }
+        }
+        Behavior on opacity { enabled: !room.reducedMotion; NumberAnimation { duration: 4000 } }
+    }
+    Rectangle {
+        anchors.fill: parent
+        opacity: season.night * (theme.dark ? 0.4 : 0.16)
+        visible: opacity > 0
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Qt.rgba(0.08, 0.12, 0.32, 0.95) }
+            GradientStop { position: 1.0; color: Qt.rgba(0.1, 0.1, 0.24, 0.25) }
+        }
+    }
+
     // The theme stays in charge: its background washes over the mood, more
     // strongly at the bottom where the words sit.
     Rectangle {
@@ -156,5 +178,19 @@ Item {
             GradientStop { position: 0.62; color: Qt.alpha(theme.background, theme.dark ? 0.52 : 0.56) }
             GradientStop { position: 1.0; color: Qt.alpha(theme.background, theme.dark ? 0.9 : 0.9) }
         }
+    }
+
+    // A little of that light gets past the theme's wash too, from below, or an
+    // evening would be too faint to notice.
+    Rectangle {
+        anchors.fill: parent
+        opacity: season.day === "halloween" ? 0.24 : season.warmth * 0.12
+        visible: opacity > 0
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: Qt.rgba(0.9, 0.42, 0.12, 0.1) }
+            GradientStop { position: 0.55; color: Qt.rgba(0.95, 0.46, 0.12, 0.5) }
+            GradientStop { position: 1.0; color: Qt.rgba(1.0, 0.52, 0.14, 1) }
+        }
+        Behavior on opacity { enabled: !room.reducedMotion; NumberAnimation { duration: 4000 } }
     }
 }

@@ -3,13 +3,25 @@
         <file alias="Main.qml">Main.qml</file>
         <file alias="Backdrop.qml">Backdrop.qml</file>
         <file alias="GameCard.qml">GameCard.qml</file>
+        <file alias="BoxSpine.qml">BoxSpine.qml</file>
         <file alias="GameCover.qml">GameCover.qml</file>
         <file alias="Disc.qml">Disc.qml</file>
-        <file alias="ShelfTabs.qml">ShelfTabs.qml</file>
+        <file alias="LoadRitual.qml">LoadRitual.qml</file>
+        <file alias="Cartridge.qml">Cartridge.qml</file>
+        <file alias="PrintedDisc.qml">PrintedDisc.qml</file>
+        <file alias="CatalogCard.qml">CatalogCard.qml</file>
+        <file alias="ShelfLights.qml">ShelfLights.qml</file>
+        <file alias="Fireworks.qml">Fireworks.qml</file>
+        <file alias="glow.svg">glow.svg</file>
+        <file alias="PeekShelf.qml">PeekShelf.qml</file>
         <file alias="PadHint.qml">PadHint.qml</file>
+        <file alias="ShelfRail.qml">ShelfRail.qml</file>
+        <file alias="SearchBar.qml">SearchBar.qml</file>
         <file alias="NoteOverlay.qml">NoteOverlay.qml</file>
         <file alias="ConsoleShelf.qml">ConsoleShelf.qml</file>
         <file alias="consoles/snes.svg">consoles/snes.svg</file>
+        <file alias="consoles/snes-empty.svg">consoles/snes-empty.svg</file>
+        <file alias="consoles/n64-empty.svg">consoles/n64-empty.svg</file>
         <file alias="consoles/ps1.svg">consoles/ps1.svg</file>
         <file alias="consoles/gc.svg">consoles/gc.svg</file>
         <file alias="consoles/ps2.svg">consoles/ps2.svg</file>
@@ -23,6 +35,12 @@
         <file alias="consoles/psp.svg">consoles/psp.svg</file>
         <file alias="sounds/move.wav">sounds/move.wav</file>
         <file alias="sounds/shelf.wav">sounds/shelf.wav</file>
+        <file alias="sounds/lift.wav">sounds/lift.wav</file>
+        <file alias="sounds/flip.wav">sounds/flip.wav</file>
+        <file alias="sounds/slide.wav">sounds/slide.wav</file>
+        <file alias="sounds/insert.wav">sounds/insert.wav</file>
+        <file alias="sounds/blow.wav">sounds/blow.wav</file>
+        <file alias="sounds/peel.wav">sounds/peel.wav</file>
         <file alias="i18n/en.json">i18n/en.json</file>
     </qresource>
 </RCC>

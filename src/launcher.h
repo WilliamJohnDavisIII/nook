@@ -46,6 +46,13 @@ public:
     bool running() const { return m_process != nullptr; }
     QString lastError() const { return m_lastError; }
 
+    // Why this game can't start, asked before making a show of loading it. Empty
+    // when it can.
+    Q_INVOKABLE QString preflight(const QString &system, const QString &path) const;
+    // The same, showing the reason as an error. True when the game can start.
+    Q_INVOKABLE bool ready(const QString &system, const QString &path);
+    // The emulator that plays a system here, by name.
+    Q_INVOKABLE QString emulatorFor(const QString &system) const;
     Q_INVOKABLE bool launch(const QString &system, const QString &path);
     // Has RetroArch start this playlist on a disc, by the same note it writes
     // itself on the way out. It keeps the disc order, and with it the memory card.
@@ -63,6 +70,8 @@ public:
     // RetroArch on ARM Linux lacks, and a CPU recompiler that crashes on 16K
     // pages. Anything else someone chose is kept. Returns whether it wrote.
     static bool prepareN64(const QString &optionsFile, long pageSize);
+    // Where RetroArch notes how long each game has been played.
+    static QString runtimeLogFolder(const QString &retroarchConfig, const QString &home);
     static double x11ScaleFor(double screenScale, const QByteArray &zeroScalingOption);
     // Picked out so tests can pin down the rule for what counts as a failed launch.
     static bool isFailedStart(qint64 elapsedMs, int exitCode, QProcess::ExitStatus status, bool stopRequested);
@@ -70,8 +79,15 @@ public:
 signals:
     void runningChanged();
     void lastErrorChanged();
+    // The game got going: it lasted past the point where a bad start shows, or
+    // was closed on purpose before that. Once per game.
+    void opened();
+    // Time spent in the game, a minute at a time and the rest at the end, so
+    // losing power loses little.
+    void played(qint64 seconds);
 
 private:
+    void countTime();
     void signalGroup(int signal);
     void setError(const QString &error);
 
@@ -81,5 +97,8 @@ private:
     QProcess *m_process = nullptr;
     QElapsedTimer m_elapsed;
     QTimer m_killTimer;
+    QTimer m_openedTimer, m_minute;
+    bool m_opened = false;
+    qint64 m_counted = 0;
     bool m_stopRequested = false;
 };

@@ -2,12 +2,16 @@
 
 #include "artwork.h"
 
+#include <QImage>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMap>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -22,6 +26,14 @@ QString stateKey(const QString &path) {
 
 QString discKey(const QString &path) {
     return "disc/" + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
+}
+
+QString timeKey(const QString &path) {
+    return "time/" + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
+}
+
+QString favouriteKey(const QString &path) {
+    return "favourite/" + QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1).toHex());
 }
 
 // Files a playlist or cue sheet refers to, resolved beside the file itself.
@@ -59,7 +71,7 @@ const QRegularExpression &discTag() {
 const QList<SystemInfo> &Library::systems() {
     // Looks: form, cover aspect, thickness, gloss, disc size, disc.
     const SystemLook cartridgeBox{"cart-box", 1.36, 0.17, 0.05, 0, {}};
-    const SystemLook handheldBox{"small-box", 0.8, 0.2, 0.05, 0, {}};
+    const SystemLook handheldBox{"small-box", 0.8, 0.175, 0.05, 0, {}};
     static const QList<SystemInfo> list{
         {"nes", "NES", "nintendo", {"nes", "fds", "unf", "unif", "zip", "7z"},
          "Nintendo - Nintendo Entertainment System", "mesen", false, false,
@@ -142,6 +154,11 @@ QString Library::cleanTitle(const QString &baseName) {
     if (discMatch.hasMatch())
         title += QString::fromUtf8(" · Disc ") + discMatch.captured(2);
     return title;
+}
+
+QString Library::thumbnailRepo(const QString &system) {
+    const auto *info = systemById(system);
+    return info ? QString(info->thumbnailSystem).replace(' ', '_') : QString();
 }
 
 QStringList Library::thumbnailCandidates(const QString &baseName) {
@@ -311,31 +328,23 @@ void Library::rescan() {
                     game.playCount = played[1].toInt();
                 }
             }
+            game.playSeconds = m_state->value(timeKey(path), 0).toLongLong();
+            game.favourite = m_state->value(favouriteKey(path), false).toBool();
             if (m_artwork)
                 game.art = m_artwork->cached(system.id, game.baseName);
             games << game;
         }
     }
 
-    // Most recently played first, then alphabetical, so the games you're in
-    // the middle of are always within reach.
+    // Alphabetical, the way boxes stand on a shelf. Recently played does its
+    // own ordering when it's shown.
     std::sort(games.begin(), games.end(), [](const Game &a, const Game &b) {
-        if (a.lastPlayed != b.lastPlayed)
-            return a.lastPlayed > b.lastPlayed;
         return a.title.compare(b.title, Qt::CaseInsensitive) < 0;
     });
 
     beginResetModel();
     m_all = games;
-    // A shelf whose last game just went falls back to its family, then to All.
-    // One opened empty on purpose stays, with its hint about where games go.
-    bool shelfMoved = false;
-    if (m_shelfHadGames && !m_shelf.isEmpty() && countFor(m_shelf) == 0) {
-        const QString family = "family:" + familyOf(m_shelf);
-        m_shelf = m_shelf != family && countFor(family) > 0 ? family : QString();
-        shelfMoved = true;
-    }
-    m_shelfHadGames = countFor(m_shelf) > 0;
+    const bool shelfMoved = settleShelf();
     rebuildVisible();
     endResetModel();
     if (shelfMoved)
@@ -348,125 +357,336 @@ void Library::rescan() {
                 m_artwork->request(game.path, game.system, game.baseName);
 }
 
-void Library::rebuildVisible() {
-    m_visible.clear();
-    for (int i = 0; i < m_all.size(); ++i) {
-        const QString &system = m_all[i].system;
-        if (m_shelf.isEmpty() || system == m_shelf || m_shelf == "family:" + familyOf(system))
-            m_visible << i;
+bool Library::settleShelf() {
+    // A shelf that's gone (its last game deleted, or never there) gives way to
+    // the nearest one still standing: below it first, then above.
+    const QStringList order = shelfOrder();
+    if (order.contains(m_shelf))
+        return false;
+    const QString before = m_shelf;
+    const QString saved = m_shelf.isEmpty() ? m_state->value("shelf").toString() : QString();
+    if (order.contains(saved)) {
+        m_shelf = saved;
+    } else if (order.isEmpty()) {
+        m_shelf.clear();
+    } else if (m_shelf.isEmpty()) {
+        m_shelf = order.first();
+    } else {
+        const int place = placeOf(m_shelf);
+        QString nearest = order.last();
+        for (const auto &id : order)
+            if (placeOf(id) > place) {
+                nearest = id;
+                break;
+            }
+        m_shelf = nearest;
     }
+    return m_shelf != before;
+}
+
+QList<int> Library::gamesOn(const QString &shelf) const {
+    QList<int> found;
+    if (shelf == "favourites") {
+        for (int i = 0; i < m_all.size(); ++i)
+            if (m_all[i].favourite)
+                found << i;
+        return found;
+    }
+    if (shelf == "recent") {
+        for (int i = 0; i < m_all.size(); ++i)
+            if (m_all[i].lastPlayed > 0)
+                found << i;
+        std::stable_sort(found.begin(), found.end(),
+                         [this](int a, int b) { return m_all[a].lastPlayed > m_all[b].lastPlayed; });
+        if (found.size() > RecentLimit)
+            found.resize(RecentLimit);
+        return found;
+    }
+    for (int i = 0; i < m_all.size(); ++i)
+        if (m_all[i].system == shelf)
+            found << i;
+    return found;
+}
+
+QList<int> Library::searchMatches() const {
+    QList<int> found;
+    if (m_search.trimmed().isEmpty())
+        return found;
+    for (int i = 0; i < m_all.size(); ++i) {
+        const auto *system = systemById(m_all[i].system);
+        if (matches(m_search, m_all[i].title, system ? system->label + " " + system->id : m_all[i].system))
+            found << i;
+    }
+    // By title, and by place in the library where titles tie, so the order
+    // of any two games is the same whatever else is in the list.
+    std::sort(found.begin(), found.end(), [this](int a, int b) {
+        const int order = m_all[a].title.compare(m_all[b].title, Qt::CaseInsensitive);
+        return order != 0 ? order < 0 : a < b;
+    });
+    return found;
+}
+
+void Library::rebuildVisible() {
+    m_visible = m_searching ? searchMatches() : gamesOn(m_shelf);
+}
+
+void Library::setSearching(bool searching) {
+    if (searching == m_searching)
+        return;
+    beginResetModel();
+    m_searching = searching;
+    m_search.clear();
+    rebuildVisible();
+    endResetModel();
+    emit searchChanged();
+    emit listChanged();
+}
+
+void Library::setSearch(const QString &search) {
+    if (search == m_search)
+        return;
+    m_search = search;
+    if (!m_searching) {
+        emit searchChanged();
+        return;
+    }
+    // Typing another letter mostly keeps what's there. Rows that stay are left
+    // alone, so a box that's still a match stands where it stood and doesn't
+    // arrive all over again: only what no longer matches goes, and only what
+    // newly matches comes in.
+    const QList<int> next = searchMatches();
+    for (int row = m_visible.size() - 1; row >= 0; --row) {
+        if (next.contains(m_visible[row]))
+            continue;
+        beginRemoveRows({}, row, row);
+        m_visible.removeAt(row);
+        endRemoveRows();
+    }
+    for (int row = 0; row < next.size(); ++row) {
+        if (row < m_visible.size() && m_visible[row] == next[row])
+            continue;
+        beginInsertRows({}, row, row);
+        m_visible.insert(row, next[row]);
+        endInsertRows();
+    }
+    emit searchChanged();
+    emit listChanged();
+}
+
+QVariantList Library::searchConsoles() const {
+    QVariantList result;
+    if (!m_searching || m_search.trimmed().isEmpty())
+        return result;
+    for (const auto &id : shelfOrder()) {
+        const auto *system = systemById(id);
+        if (system && matches(m_search, system->label + " " + system->id, QString()))
+            result << QVariantMap{{"id", id}, {"label", system->label}, {"count", countFor(id)}};
+    }
+    return result;
+}
+
+QString Library::comparable(QString title) {
+    static const QRegularExpression leading(R"(^(the|a|an)\s+)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression trailing(R"(,\s*(the|a|an)\b)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression notWord(R"([^\p{L}\p{N}]+)", QRegularExpression::UseUnicodePropertiesOption);
+    title.remove(trailing);
+    title.remove(leading);
+    title.replace("&", " and ");
+    title.remove('\'');
+    title.replace(notWord, " ");
+    QStringList words = title.simplified().toLower().split(' ', Qt::SkipEmptyParts);
+    // Lone I and X stay words: Mega Man X isn't Mega Man 10.
+    static const QHash<QString, QString> numerals{{"ii", "2"},  {"iii", "3"}, {"iv", "4"},  {"v", "5"},   {"vi", "6"},  {"vii", "7"},
+                                                  {"viii", "8"}, {"ix", "9"},  {"xi", "11"}, {"xii", "12"}, {"xiii", "13"}};
+    for (auto &word : words)
+        word = numerals.value(word, word);
+    return words.join(' ');
+}
+
+namespace {
+// Lower case, accents off, and anything that isn't a letter or a number a space.
+QString plainWords(const QString &text) {
+    QString plain;
+    for (const QChar c : text.normalized(QString::NormalizationForm_KD)) {
+        // An apostrophe doesn't split a word: "links" finds Link's.
+        if (c.isMark() || c == QChar('\'') || c == QChar(0x2019))
+            continue;
+        plain += c.isLetterOrNumber() ? c.toLower() : QChar(' ');
+    }
+    return plain.simplified();
+}
+}
+
+bool Library::matches(const QString &query, const QString &title, const QString &console) {
+    const QStringList typed = plainWords(query).split(' ', Qt::SkipEmptyParts);
+    if (typed.isEmpty())
+        return false;
+    const QStringList plain = plainWords(title + " " + console).split(' ', Qt::SkipEmptyParts);
+    // With numerals as numbers, for whole words only: 7 is VII, but "v" on its
+    // way to "vagrant" isn't 5.
+    const QStringList counted = comparable(plainWords(title)).split(' ', Qt::SkipEmptyParts);
+    // From the start of a word: "me" is Metroid and Mega Man, not every GameCube game.
+    const auto begins = [&plain](const QString &word) {
+        return std::any_of(plain.begin(), plain.end(), [&word](const QString &have) { return have.startsWith(word); });
+    };
+    for (const auto &word : typed)
+        if (!begins(word) && !counted.contains(comparable(word)))
+            return false;
+    return true;
+}
+
+int Library::placeOf(const QString &shelf) {
+    if (shelf == "recent")
+        return 0;
+    if (shelf == "favourites")
+        return 1;
+    for (int i = 0; i < systems().size(); ++i)
+        if (systems()[i].id == shelf)
+            return i + 2;
+    return -1;
 }
 
 QString Library::familyOf(const QString &shelf) const {
-    if (shelf.startsWith("family:"))
-        return shelf.mid(7);
+    // Your own two shelves go together at the top.
+    if (shelf == "recent" || shelf == "favourites")
+        return "recent";
     const auto *system = systemById(shelf);
     return system ? system->family : QString();
 }
 
 int Library::countFor(const QString &shelf) const {
-    if (shelf.isEmpty())
-        return m_all.size();
-    const bool family = shelf.startsWith("family:");
-    return std::count_if(m_all.begin(), m_all.end(), [&](const Game &game) {
-        return family ? "family:" + familyOf(game.system) == shelf : game.system == shelf;
-    });
+    return gamesOn(shelf).size();
 }
 
-void Library::setShelf(const QString &shelf) {
-    if (shelf == m_shelf)
-        return;
-    beginResetModel();
-    m_shelf = shelf;
-    m_shelfHadGames = countFor(shelf) > 0;
-    rebuildVisible();
-    endResetModel();
-    emit shelfChanged();
-    emit listChanged();
-}
-
-QStringList Library::familyOrder() const {
-    QStringList order{QString()};
-    for (const auto &family : families())
-        if (countFor("family:" + family.id) > 0)
-            order << "family:" + family.id;
-    return order;
-}
-
-QStringList Library::systemOrder(const QString &family) const {
-    QStringList order{"family:" + family};
+QStringList Library::shelfOrder() const {
+    QStringList order;
+    if (countFor("recent") > 0)
+        order << "recent";
+    if (countFor("favourites") > 0)
+        order << "favourites";
     for (const auto &system : systems())
-        if (system.family == family && countFor(system.id) > 0)
+        if (countFor(system.id) > 0)
             order << system.id;
     return order;
 }
 
-void Library::stepFamily(int delta) {
-    const QStringList order = familyOrder();
-    // From a system, the family it's in is where stepping starts from.
-    const QString family = familyOf(m_shelf);
-    const QString from = family.isEmpty() ? QString() : "family:" + family;
-    int at = order.indexOf(from);
-    if (at < 0)
-        // Its family has no games: step as if from where it would stand.
-        at = 0;
-    setShelf(order[(at + delta + order.size()) % order.size()]);
+void Library::setShelf(const QString &shelf) {
+    if (shelf == m_shelf || !shelfOrder().contains(shelf))
+        return;
+    beginResetModel();
+    m_shelf = shelf;
+    rebuildVisible();
+    endResetModel();
+    m_state->setValue("shelf", shelf);
+    emit shelfChanged();
+    emit listChanged();
 }
 
-void Library::stepSystem(int delta) {
-    const QString family = familyOf(m_shelf);
-    if (family.isEmpty())
-        return;
-    const QStringList order = systemOrder(family);
-    // A family with games on one system only has nothing to step between.
-    if (order.size() < 3)
-        return;
-    const int at = std::max(0, int(order.indexOf(m_shelf)));
-    setShelf(order[(at + delta + order.size()) % order.size()]);
+QString Library::shelfAfter(int delta) const {
+    const QStringList order = shelfOrder();
+    const int to = order.indexOf(m_shelf) + delta;
+    return order.indexOf(m_shelf) < 0 || to < 0 || to >= order.size() ? QString() : order[to];
+}
+
+QString Library::familyShelfAfter(int delta) const {
+    // The first shelf of each family, top to bottom.
+    QStringList firsts;
+    QString lastFamily;
+    for (const auto &id : shelfOrder())
+        if (familyOf(id) != lastFamily) {
+            lastFamily = familyOf(id);
+            firsts << id;
+        }
+    int at = -1;
+    for (int i = 0; i < firsts.size(); ++i)
+        if (familyOf(firsts[i]) == familyOf(m_shelf))
+            at = i;
+    const int to = at + delta;
+    return at < 0 || to < 0 || to >= firsts.size() ? QString() : firsts[to];
+}
+
+bool Library::stepShelf(int delta) {
+    const QString to = shelfAfter(delta);
+    if (to.isEmpty())
+        return false;
+    setShelf(to);
+    return true;
+}
+
+bool Library::stepFamily(int delta) {
+    const QString to = familyShelfAfter(delta);
+    if (to.isEmpty())
+        return false;
+    setShelf(to);
+    return true;
+}
+
+QString Library::shelfLabel() const {
+    if (m_shelf == "recent")
+        return tr("Recently played");
+    if (m_shelf == "favourites")
+        return tr("Favourites");
+    const auto *system = systemById(m_shelf);
+    return system ? system->label : QString();
 }
 
 QVariantList Library::shelves() const {
     QVariantList result;
-    result << QVariantMap{{"id", QString()}, {"label", tr("All")}, {"count", m_all.size()}};
-    const QString current = familyOf(m_shelf);
-    for (const auto &family : families()) {
-        const int count = countFor("family:" + family.id);
-        // An empty family is left out, unless you're on it.
-        if (count > 0 || family.id == current)
-            result << QVariantMap{{"id", "family:" + family.id}, {"label", family.label}, {"count", count}};
+    for (const auto &id : shelfOrder()) {
+        const auto *system = systemById(id);
+        result << QVariantMap{{"id", id},
+                              {"label", system ? system->label : id == "favourites" ? tr("Favourites") : tr("Recently played")},
+                              {"count", countFor(id)},
+                              {"family", familyOf(id)}};
     }
     return result;
 }
 
-QVariantList Library::systemShelves() const {
-    const QString family = familyOf(m_shelf);
-    if (family.isEmpty())
-        return {};
+QVariantList Library::peek(const QString &shelf, int limit) const {
     QVariantList result;
-    int withGames = 0;
-    for (const auto &system : systems()) {
-        if (system.family != family)
-            continue;
-        const int count = countFor(system.id);
-        withGames += count > 0;
-        if (count > 0 || system.id == m_shelf)
-            result << QVariantMap{{"id", system.id}, {"label", system.label}, {"count", count}};
+    for (int i : gamesOn(shelf)) {
+        if (result.size() >= limit)
+            break;
+        const Game &game = m_all[i];
+        result << QVariantMap{{"title", game.title}, {"art", game.art}, {"hue", hueFor(game.title)},
+                              {"system", game.system}};
     }
-    // One system alone, and you're on the family or that system: nothing to choose.
-    if (result.size() < 2 && withGames < 2)
-        return {};
-    for (const auto &info : families())
-        if (info.id == family)
-            result.prepend(QVariantMap{{"id", "family:" + family}, {"label", tr("All %1").arg(info.label)},
-                                       {"count", countFor("family:" + family)}});
     return result;
 }
 
 QVariantMap Library::look(const QString &id) const {
     const auto *system = systemById(id);
     const SystemLook look = system ? system->look : SystemLook{"keep", 0.72, 0.1, 0.11, 0.88, "silver"};
+    // How wide each console's drawing stands, against the others, so a Game Boy
+    // is small beside a PS1 wherever consoles are drawn.
+    static const QHash<QString, int> consoleWidths{{"nes", 300}, {"snes", 300}, {"n64", 290}, {"gc", 215},
+                                                   {"wii", 74},  {"gb", 104},   {"gbc", 100}, {"gba", 210},
+                                                   {"nds", 160}, {"ps1", 300},  {"ps2", 150}, {"psp", 250}};
     return {{"form", look.form},          {"coverAspect", look.coverAspect}, {"thickness", look.thickness},
-            {"gloss", look.gloss},        {"discSize", look.discSize},       {"disc", look.disc}};
+            {"gloss", look.gloss},        {"discSize", look.discSize},       {"disc", look.disc},
+            {"consoleWidth", consoleWidths.value(id, 200)},
+            {"holds", look.disc.isEmpty() ? "cart" : look.disc == "umd" ? "umd" : "disc"}};
+}
+
+QColor Library::edgeColour(const QString &art) const {
+    static QHash<QString, QColor> known;
+    const auto found = known.constFind(art);
+    if (found != known.constEnd())
+        return *found;
+    const QImage cover(art);
+    if (cover.isNull())
+        return QColor("#444444");
+    const QImage edge = cover.copy(0, 0, qMax(1, cover.width() / 25), cover.height()).convertToFormat(QImage::Format_RGB32);
+    qint64 red = 0, green = 0, blue = 0;
+    for (int y = 0; y < edge.height(); ++y)
+        for (int x = 0; x < edge.width(); ++x) {
+            const QRgb pixel = edge.pixel(x, y);
+            red += qRed(pixel);
+            green += qGreen(pixel);
+            blue += qBlue(pixel);
+        }
+    const qint64 count = qint64(edge.width()) * edge.height();
+    return *known.insert(art, QColor(int(red / count), int(green / count), int(blue / count)));
 }
 
 QVariantList Library::lineup(const QString &family) const {
@@ -502,6 +722,8 @@ QVariant Library::data(const QModelIndex &index, int role) const {
     case LastPlayedRole: return game.lastPlayed;
     case HueRole: return hueFor(game.title);
     case DiscsRole: return game.discCount;
+    case SealedRole: return game.sealed();
+    case FavouriteRole: return game.favourite;
     default: return {};
     }
 }
@@ -509,7 +731,7 @@ QVariant Library::data(const QModelIndex &index, int role) const {
 QHash<int, QByteArray> Library::roleNames() const {
     return {{TitleRole, "title"},   {SystemRole, "system"},       {SystemLabelRole, "systemLabel"}, {PathRole, "path"},
             {ArtRole, "art"},       {LastPlayedRole, "lastPlayed"}, {HueRole, "hue"},
-            {DiscsRole, "discs"}};
+            {DiscsRole, "discs"},   {SealedRole, "sealed"},       {FavouriteRole, "favourite"}};
 }
 
 int Library::indexOfPath(const QString &path) const {
@@ -531,6 +753,11 @@ QVariantMap Library::gameAt(int row) const {
             {"lastPlayed", data(at, LastPlayedRole)},
             {"hue", data(at, HueRole)},
             {"discs", data(at, DiscsRole)},
+            {"playCount", m_all[m_visible[row]].playCount},
+            {"playSeconds", m_all[m_visible[row]].playSeconds},
+            {"favourite", data(at, FavouriteRole)},
+            {"sealed", data(at, SealedRole)},
+            {"fileName", QFileInfo(m_all[m_visible[row]].path).fileName()},
             {"discFiles", m_all[m_visible[row]].discs},
             {"lastDisc", lastDisc(m_all[m_visible[row]])}};
 }
@@ -581,9 +808,105 @@ void Library::markPlayed(const QString &path, int disc) {
         m_state->sync();
         const int row = indexOfPath(path);
         if (row >= 0)
-            emit dataChanged(index(row), index(row), {LastPlayedRole});
+            emit dataChanged(index(row), index(row), {LastPlayedRole, SealedRole});
+        // Recently played changes, but the shelf you're on keeps its order
+        // under you until you leave it.
+        emit listChanged();
         return;
     }
+}
+
+void Library::addPlayTime(const QString &path, qint64 seconds) {
+    if (seconds <= 0)
+        return;
+    for (auto &game : m_all) {
+        if (game.path != path)
+            continue;
+        game.playSeconds += seconds;
+        m_state->setValue(timeKey(path), game.playSeconds);
+        m_state->sync();
+        return;
+    }
+}
+
+bool Library::toggleFavourite(const QString &path) {
+    for (auto &game : m_all) {
+        if (game.path != path)
+            continue;
+        const bool favourite = !game.favourite;
+        // Taken off the shelf you're looking at, so it goes from under you.
+        const bool fromHere = m_shelf == "favourites" && !m_searching;
+        if (fromHere)
+            beginResetModel();
+        game.favourite = favourite;
+        if (favourite)
+            m_state->setValue(favouriteKey(path), true);
+        else
+            m_state->remove(favouriteKey(path));
+        m_state->sync();
+        // Even while searching: the shelf to go back to may be the one that went.
+        const bool shelfMoved = settleShelf();
+        if (fromHere) {
+            rebuildVisible();
+            endResetModel();
+        } else if (const int row = indexOfPath(path); row >= 0) {
+            emit dataChanged(index(row), index(row), {FavouriteRole});
+        }
+        if (shelfMoved)
+            emit shelfChanged();
+        emit listChanged();
+        return favourite;
+    }
+    return false;
+}
+
+QString Library::coreName(const QString &core) {
+    static const QHash<QString, QString> names{{"mesen", "Mesen"},       {"snes9x", "Snes9x"},
+                                               {"parallel_n64", "ParaLLEl N64"}, {"gambatte", "Gambatte"},
+                                               {"mgba", "mGBA"},         {"melonds", "melonDS"},
+                                               {"mednafen_psx_hw", "Beetle PSX HW"}, {"ppsspp", "PPSSPP"},
+                                               {"dolphin", "Dolphin"}};
+    return names.value(core, core);
+}
+
+qint64 Library::runtimeInLog(const QByteArray &log) {
+    const QStringList parts = QJsonDocument::fromJson(log).object().value("runtime").toString().split(':');
+    if (parts.size() != 3)
+        return 0;
+    qint64 seconds = 0;
+    for (const auto &part : parts) {
+        bool number = false;
+        const int value = part.toInt(&number);
+        if (!number || value < 0)
+            return 0;
+        seconds = seconds * 60 + value;
+    }
+    return seconds;
+}
+
+void Library::takeRuntimeLogs(const QString &folder) {
+    if (!QFileInfo(folder).isDir())
+        return;
+    bool changed = false;
+    for (auto &game : m_all) {
+        const auto *system = systemById(game.system);
+        if (!system || system->core.isEmpty() || m_state->contains(timeKey(game.path)))
+            continue;
+        QFile log(folder + "/" + coreName(system->core) + "/" + game.baseName + ".lrtl");
+        if (log.size() > 64 * 1024 || !log.open(QIODevice::ReadOnly))
+            continue;
+        const qint64 seconds = runtimeInLog(log.readAll());
+        if (seconds <= 0)
+            continue;
+        game.playSeconds = seconds;
+        m_state->setValue(timeKey(game.path), seconds);
+        changed = true;
+    }
+    if (!changed)
+        return;
+    m_state->sync();
+    if (!m_visible.isEmpty())
+        emit dataChanged(index(0), index(m_visible.size() - 1), {SealedRole});
 }
 
 void Library::applyArt(const QString &path, const QString &art) {
@@ -594,6 +917,7 @@ void Library::applyArt(const QString &path, const QString &art) {
         const int row = indexOfPath(path);
         if (row >= 0)
             emit dataChanged(index(row), index(row), {ArtRole});
+        emit artChanged();
         return;
     }
 }

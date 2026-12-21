@@ -1,4 +1,6 @@
 {
+  "%n days ago": { "one": "Yesterday", "other": "%n days ago" },
+  "%n hours ago": { "one": "An hour ago", "other": "%n hours ago" },
   "%n games": { "one": "%n game", "other": "%n games" },
   "Played %n days ago": { "one": "Played yesterday", "other": "Played %n days ago" },
   "Played %n hours ago": { "one": "Played an hour ago", "other": "Played %n hours ago" }

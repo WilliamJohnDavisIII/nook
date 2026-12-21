@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QColor>
 #include <QAbstractListModel>
 #include <QFileSystemWatcher>
 #include <QSettings>
@@ -54,6 +55,12 @@ struct Game {
     QString art;
     qint64 lastPlayed = 0;
     int playCount = 0;
+    // Time spent in it, in seconds.
+    qint64 playSeconds = 0;
+    bool favourite = false;
+    // Never opened, so still in its wrap. A minute in RetroArch before Nook
+    // came along counts as opened; a quick test of a core doesn't.
+    bool sealed() const { return playCount == 0 && playSeconds < 60; }
     // Every disc in order, for a game on more than one. Empty otherwise.
     QStringList discs;
     // How many discs it came on, however they're stored.
@@ -66,16 +73,23 @@ class Library : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int count READ rowCountProperty NOTIFY listChanged)
     Q_PROPERTY(int total READ total NOTIFY listChanged)
+    // The shelf you're on: "recent", "favourites", or a system's id. Empty only with no games.
     Q_PROPERTY(QString shelf READ shelf WRITE setShelf NOTIFY shelfChanged)
-    // The top row: All and each family with games.
+    // The bookcase, top to bottom: Recently played if anything has been, then
+    // Favourites if there are any, then each system with games, in the systems table's order.
     Q_PROPERTY(QVariantList shelves READ shelves NOTIFY listChanged)
-    // The row under it: the current family's own shelf and its systems with
-    // games. Empty when there's nothing to choose between.
-    Q_PROPERTY(QVariantList systemShelves READ systemShelves NOTIFY listChanged)
+    Q_PROPERTY(QString shelfLabel READ shelfLabel NOTIFY listChanged)
     Q_PROPERTY(QString romsPath READ romsPath CONSTANT)
+    // Searching: the list is every game that matches, from every shelf, and the
+    // shelf you were on is left as it was for when you stop.
+    Q_PROPERTY(bool searching READ searching WRITE setSearching NOTIFY searchChanged)
+    Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY searchChanged)
+    // The consoles whose own name matches, as shortcuts to their shelves.
+    Q_PROPERTY(QVariantList searchConsoles READ searchConsoles NOTIFY searchChanged)
 
 public:
-    enum Role { TitleRole = Qt::UserRole + 1, SystemRole, SystemLabelRole, PathRole, ArtRole, LastPlayedRole, HueRole, DiscsRole };
+    enum Role { TitleRole = Qt::UserRole + 1, SystemRole, SystemLabelRole, PathRole, ArtRole, LastPlayedRole, HueRole, DiscsRole,
+                SealedRole, FavouriteRole };
 
     explicit Library(const QString &gamesRoot, const QString &statePath, Artwork *artwork = nullptr,
                      QObject *parent = nullptr);
@@ -89,8 +103,15 @@ public:
     QString shelf() const { return m_shelf; }
     void setShelf(const QString &shelf);
     QVariantList shelves() const;
-    QVariantList systemShelves() const;
+    QString shelfLabel() const;
+    // The shelves' ids, top to bottom.
+    QStringList shelfOrder() const;
     QString romsPath() const { return m_gamesRoot + "/roms"; }
+    bool searching() const { return m_searching; }
+    void setSearching(bool searching);
+    QString search() const { return m_search; }
+    void setSearch(const QString &search);
+    QVariantList searchConsoles() const;
     const QList<Game> &all() const { return m_all; }
 
     Q_INVOKABLE void rescan();
@@ -98,29 +119,58 @@ public:
     Q_INVOKABLE QVariantMap gameAt(int row) const;
     // With a disc, also remembers that as the one this game was left on.
     Q_INVOKABLE void markPlayed(const QString &path, int disc = -1);
+    Q_INVOKABLE void addPlayTime(const QString &path, qint64 seconds);
+    // Returns whether it's a favourite now.
+    Q_INVOKABLE bool toggleFavourite(const QString &path);
+    // Games Nook has no time for yet start from what RetroArch noted itself.
+    // Only ever read, and only once for each game.
+    void takeRuntimeLogs(const QString &folder);
     // What to hand the emulator to boot a disc (-1: the one it was left on).
     // RetroArch takes a playlist in a fixed order and is told the disc separately,
     // Dolphin boots whatever a playlist lists first, and ARMSX2 only takes one
     // disc. Playlists Nook writes live in its state folder, not with the games.
     Q_INVOKABLE QString launchPathFor(const QString &path, int disc = -1) const;
-    // The shoulders: All, then each family with games, around and around.
-    Q_INVOKABLE void stepFamily(int delta);
-    // Up and down: the family's own shelf, then each of its systems with games.
-    Q_INVOKABLE void stepSystem(int delta);
+    // Up and down the bookcase. It doesn't go round: at the top or the bottom
+    // there's no shelf after, so the shelf can nudge instead.
+    Q_INVOKABLE QString shelfAfter(int delta) const;
+    // The shoulders: the first shelf of the family above or below.
+    Q_INVOKABLE QString familyShelfAfter(int delta) const;
+    // Both of those, taken. False where there was nowhere to go.
+    Q_INVOKABLE bool stepShelf(int delta);
+    Q_INVOKABLE bool stepFamily(int delta);
+    // A few of a shelf's games, for the shelves peeking in above and below.
+    Q_INVOKABLE QVariantList peek(const QString &shelf, int limit) const;
     // The look of a system's boxes, for QML.
     Q_INVOKABLE QVariantMap look(const QString &system) const;
+    // The colour a cover has along its left edge, for the side of its box.
+    Q_INVOKABLE QColor edgeColour(const QString &art) const;
     // Every system in a family (all of them, games or not), for the empty drawer.
     Q_INVOKABLE QVariantList lineup(const QString &family) const;
-    // The family a shelf belongs to: "family:x" and the systems in it give "x".
+    // The family a shelf belongs to. Recently played is a family of its own.
     Q_INVOKABLE QString familyOf(const QString &shelf) const;
+
+    static constexpr int RecentLimit = 10;
 
     static const QList<SystemInfo> &systems();
     static const QList<FamilyInfo> &families();
+    // What a RetroArch core calls itself, which names its folders too.
+    static QString coreName(const QString &core);
+    // Seconds played, from one of RetroArch's runtime logs. 0 if it can't be read.
+    static qint64 runtimeInLog(const QByteArray &log);
     static const SystemInfo *systemById(const QString &id);
     static QString cleanTitle(const QString &baseName);
+    // A title with its naming style gone, so "final_fantasy_7" and "Final
+    // Fantasy VII" compare equal, and so do "The Legend of Zelda" and "Legend
+    // of Zelda, The".
+    static QString comparable(QString title);
+    // Whether every word typed starts a word of the title or the console's name.
+    // The start of a word is enough ("zel"), accents don't count, and 7 finds VII.
+    static bool matches(const QString &query, const QString &title, const QString &console);
     // Drops what a fan patch adds to a file's name: "Game English v2.00" is "Game".
     static QString withoutPatchName(QString name);
     static QStringList thumbnailCandidates(const QString &baseName);
+    // The name of libretro's GitHub copy of a system's thumbnails.
+    static QString thumbnailRepo(const QString &system);
     // The playable files in a folder: a .cue hides the tracks it lists, and an
     // .m3u hides the discs it lists, so one game shows up once.
     static QStringList scanFolder(const QString &directory, const QStringList &extensions);
@@ -131,13 +181,20 @@ public:
 signals:
     void listChanged();
     void shelfChanged();
+    void searchChanged();
+    // A cover arrived, so the shelves peeking in can redraw.
+    void artChanged();
 
 private:
     void rebuildVisible();
+    // Moves to the nearest shelf still standing if this one is gone.
+    bool settleShelf();
+    QList<int> searchMatches() const;
     void armWatcher();
     int countFor(const QString &shelf) const;
-    QStringList familyOrder() const;
-    QStringList systemOrder(const QString &family) const;
+    QList<int> gamesOn(const QString &shelf) const;
+    // Where a shelf stands in the bookcase, games or not.
+    static int placeOf(const QString &shelf);
     void applyArt(const QString &path, const QString &art);
     int hueFor(const QString &title) const;
     int lastDisc(const Game &game) const;
@@ -145,9 +202,8 @@ private:
     QString m_gamesRoot;
     QString m_stateDirectory;
     QString m_shelf;
-    // Whether the shelf had games when it was opened, so one emptied by
-    // deleting its last game falls back, while one opened empty on purpose stays.
-    bool m_shelfHadGames = false;
+    bool m_searching = false;
+    QString m_search;
     QList<Game> m_all;
     QList<int> m_visible;
     Artwork *m_artwork;

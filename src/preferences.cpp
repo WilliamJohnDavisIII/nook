@@ -38,6 +38,10 @@ void Preferences::setMusicEnabled(bool enabled) {
     emit musicChanged();
 }
 
+bool Preferences::rumble() const {
+    return m_settings->value("pad/rumble", true).toBool();
+}
+
 QUrl Preferences::musicUrl() const {
     const auto files = QDir(musicFolder()).entryInfoList({"*.mp3", "*.ogg", "*.opus", "*.flac", "*.m4a", "*.wav"},
                                                          QDir::Files, QDir::Name);

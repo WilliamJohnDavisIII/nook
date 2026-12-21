@@ -21,6 +21,8 @@ public:
     QUrl musicUrl() const;
     QString musicFolder() const { return m_gamesRoot + "/music"; }
     bool reducedMotion() const { return m_reducedMotion; }
+    // Off with rumble=false under [pad] in settings.ini.
+    bool rumble() const;
 
 signals:
     void musicChanged();
