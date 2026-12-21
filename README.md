@@ -112,7 +112,9 @@ Nook keeps playlists for loose discs in `~/.local/state/nook/`. To boot a PS1 or
 
 ## The emulators
 
-| System | Runs on | Install | Status on an Apple M1 |
+Nook runs on Linux only. "Apple Silicon Linux" below means a Mac with an M-series chip running Linux through [Asahi](https://asahilinux.org), such as Omarchy on an M1 MacBook. On any other PC, skip those notes.
+
+| System | Runs on | Install | Status on an Apple M1 running Linux |
 |---|---|---|---|
 | SNES | RetroArch, `snes9x` | `omarchy-install-gaming-retroarch` | Working |
 | PS1 | RetroArch, `mednafen_psx_hw` | The same | Working |
@@ -128,11 +130,11 @@ Nook keeps playlists for loose discs in `~/.local/state/nook/`. To boot a PS1 or
 | Dreamcast | RetroArch, `flycast` | `pacman -S libretro-flycast`, or `bin/build-flycast` on 16K pages (see below) | Working, with the build made here |
 | PSP | RetroArch, `ppsspp` | `pacman -S libretro-ppsspp` | Boots |
 
-**GameCube on Apple Silicon:** RetroArch's Dolphin core crashes at startup here because its Vulkan renderer fails, and this RetroArch build has no desktop OpenGL to fall back on, so install standalone Dolphin, which Nook prefers when it's there. On other machines, the core needs Dolphin's `Sys` folder at `~/Games/bios/dolphin-emu/Sys`.
+**GameCube on Apple Silicon Linux:** RetroArch's Dolphin core crashes at startup here because its Vulkan renderer fails, and this RetroArch build has no desktop OpenGL to fall back on, so install standalone Dolphin, which Nook prefers when it's there. On other machines, the core needs Dolphin's `Sys` folder at `~/Games/bios/dolphin-emu/Sys`.
 
-**N64 on Apple Silicon:** the usual N64 drawing asks for desktop OpenGL, which RetroArch on ARM Linux doesn't have, and the N64 CPU recompiler crashes on Asahi's 16K memory pages. So before an N64 game, Nook sets three options in `~/.config/retroarch/config/ParaLLEl N64/ParaLLEl N64.opt`: Vulkan drawing (ParaLLEl) for graphics and RSP, and the cached interpreter for the CPU on 16K pages. It only changes options that are unset or still on the core's defaults, and keeps the original file as `.before-nook`.
+**N64 on Apple Silicon Linux:** the usual N64 drawing asks for desktop OpenGL, which RetroArch on ARM Linux doesn't have, and the N64 CPU recompiler crashes on Asahi's 16K memory pages. So before an N64 game, Nook sets three options in `~/.config/retroarch/config/ParaLLEl N64/ParaLLEl N64.opt`: Vulkan drawing (ParaLLEl) for graphics and RSP, and the cached interpreter for the CPU on 16K pages. It only changes options that are unset or still on the core's defaults, and keeps the original file as `.before-nook`.
 
-**Dreamcast on Apple Silicon:** the packaged Flycast is built for 4K memory pages and crashes as a game boots on Asahi's 16K ones. `bin/build-flycast` builds the same emulator for your machine and puts it in `~/.local/share/nook/cores/`. Nook uses a core from that folder before the system's, whichever system it's for.
+**Dreamcast on Apple Silicon Linux:** the packaged Flycast is built for 4K memory pages and crashes as a game boots on Asahi's 16K ones. `bin/build-flycast` builds the same emulator for your machine and puts it in `~/.local/share/nook/cores/`. Nook uses a core from that folder before the system's, whichever system it's for.
 
 **PSP:** the PPSSPP core needs its own files in `~/Games/bios/PPSSPP`. The `ppsspp-assets` package installs them in `/usr/share/ppsspp/assets`, so link them in once:
 
