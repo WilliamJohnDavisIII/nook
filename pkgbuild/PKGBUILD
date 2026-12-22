@@ -16,7 +16,7 @@ optdepends=('libretro-snes9x: SNES'
             'libretro-beetle-psx-hw: PS1'
             'libretro-ppsspp: PSP'
             'dolphin-emu: GameCube and Wii')
-makedepends=('gcc' 'make' 'pkgconf')
+makedepends=('gcc' 'make' 'pkgconf' 'qt6-shadertools')
 source=()
 sha256sums=()
 

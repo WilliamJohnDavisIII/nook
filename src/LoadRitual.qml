@@ -6,8 +6,8 @@ import QtQuick.Particles
 // out, and it goes into the console it belongs to. Keep holding confirm and it
 // waits in your hand, for blowing on a cartridge or looking a disc over.
 //
-// The box itself is the one on the shelf, which follows show, peel and put. All
-// that's drawn here is what comes out of it and the console.
+// The box itself is the one on the shelf, film and all, which follows show and put.
+// All that's drawn here is what comes out of it and the console.
 Item {
     id: ritual
     property real unit: 1
@@ -23,14 +23,13 @@ Item {
     // Where the boxes stand.
     property real floorY: 688 * unit
 
-    // "", opening, hold, going, leaving
+    // "", opening, wrap, hold, going, leaving
     property string phase: ""
     readonly property bool busy: phase !== ""
 
     // How far along each part is, 0 to 1.
     property real show: 0
     property real hop: 0
-    property real peel: 0
     property real out: 0
     property real put: 0
     property real travel: 0
@@ -47,6 +46,11 @@ Item {
     // How far the box steps aside, and how small it stands there.
     readonly property real boxShift: 300 * unit
     readonly property real boxScale: 0.7
+    // Held up close while its wrap comes off, about as big as there's room for.
+    property real near: 0
+    readonly property real nearScale: card ? Math.max(boxScale, Math.min(1.5, 520 * unit / card.boxHeight, 500 * unit / card.boxWidth)) : boxScale
+    readonly property real shownScale: mix(boxScale, nearScale, near)
+    readonly property real shownShift: mix(boxShift, 40 * unit, near)
 
     readonly property var look: library.look(system)
     readonly property bool cartridge: look.holds === "cart"
@@ -82,7 +86,8 @@ Item {
         title = game.title
         hue = game.hue
         sealed = isSealed
-        peel = 0; out = 0; put = 0; travel = 0; enter = 0; lit = 0; dim = 0; over = 0; light = 0
+        opened = false
+        out = 0; put = 0; travel = 0; enter = 0; lit = 0; dim = 0; over = 0; light = 0
         phase = "opening"
         opening.restart()
     }
@@ -103,6 +108,7 @@ Item {
             return false
         stopAll()
         phase = ""
+        opened = false
         back.restart()
         return true
     }
@@ -112,14 +118,98 @@ Item {
     function comeBack() {
         stopAll()
         phase = ""
-        peel = 0; out = 0; put = 0; travel = 0; enter = 0; lit = 0; dim = 0; over = 0
+        out = 0; put = 0; travel = 0; enter = 0; lit = 0; dim = 0; over = 0
+        rewrap()
+        near = 0
         if (show > 0)
             settle.restart()
     }
 
+    // --- the wrap
+
+    readonly property var film: card ? card.film : null
+    // It's being taken off for you.
+    property bool easy: false
+    property bool opened: false
+    property real tornAt: 0
+    readonly property string wrapHint: easy ? qsTr("Opening it")
+        : card && card.byMouse ? qsTr("Drag the wrap off") + "  ·  " + qsTr("Enter opens it for you")
+        : qsTr("Pull off the wrap") + "  ·  " + qsTr("Play opens it for you")
+
+    // Play pressed again: the wrap first, then whatever's left of the show.
+    function press() {
+        if (phase === "wrap" && !easy) {
+            easy = true
+            film.finish()
+        } else {
+            skip()
+        }
+    }
+
+    function rewrap() {
+        if (!card)
+            return
+        card.film.clear()
+        card.filmShown = 1
+        opened = false
+    }
+
+    function wrap() {
+        if (!sealed || !film) {
+            contents.restart()
+            return
+        }
+        easy = false
+        tornAt = 0
+        phase = "wrap"
+        film.begin()
+        card.filmShown = 0
+        film.pull(gamepad.lean.x, gamepad.lean.y)
+        sounds.play("pick")
+        gamepad.rumble(0, 0.18, 40)
+    }
+
+    Connections {
+        target: gamepad
+        enabled: ritual.phase === "wrap"
+        function onLeanChanged() { ritual.card.byMouse = false; ritual.film.pull(gamepad.lean.x, gamepad.lean.y) }
+    }
+    Connections {
+        target: ritual.film
+        enabled: ritual.phase === "wrap"
+        function onTore(amount) {
+            // It gives many times a second. The ear wants fewer.
+            const now = Date.now()
+            if (now - ritual.tornAt < 85 + Math.random() * 60)
+                return
+            const zip = ritual.tornAt === 0 && !ritual.card.cardboard
+            ritual.tornAt = zip ? now + 260 : now
+            sounds.play(zip ? "strip" : "tear" + (1 + Math.floor(Math.random() * 3)))
+            gamepad.rumble(0.12 + 0.3 * amount, 0.3 + 0.5 * amount, 70)
+        }
+        function onCameOff() {
+            sounds.play("crumple")
+            gamepad.rumble(0.35, 0.6, 110)
+            ritual.phase = "opening"
+            ritual.opened = true
+            freed.restart()
+            stepAside.restart()
+        }
+    }
+    // The film has dropped clear by the time the box moves off.
+    SequentialAnimation {
+        id: stepAside
+        PauseAnimation { duration: 520 }
+        NumberAnimation { target: ritual; property: "near"; to: 0; duration: 440; easing.type: Easing.InOutCubic }
+    }
+    // What's inside starts out while the film is still coming down.
+    Timer { id: freed; interval: 900; onTriggered: if (ritual.phase === "opening") contents.restart() }
+
     function stopAll() {
+        freed.stop()
+        stepAside.stop()
         endHold()
-        for (const running of [opening, going, away, back, settle])
+        for (const running of [opening, contents, going, away, back, settle])
             running.stop()
         hop = 0
     }
@@ -176,14 +266,18 @@ Item {
         id: opening
         ScriptAction { script: { sounds.play("lift"); gamepad.rumble(0, 0.25, 30) } }
         ParallelAnimation {
+            NumberAnimation { target: ritual; property: "near"; to: ritual.sealed ? 1 : 0; duration: 400; easing.type: Easing.InOutCubic }
             NumberAnimation { target: ritual; property: "show"; to: 1; duration: 400; easing.type: Easing.InOutCubic }
             SequentialAnimation {
                 NumberAnimation { target: ritual; property: "hop"; to: 1; duration: 190; easing.type: Easing.OutQuad }
                 NumberAnimation { target: ritual; property: "hop"; to: 0; duration: 210; easing.type: Easing.InQuad }
             }
         }
-        ScriptAction { script: if (ritual.sealed) sounds.play("peel") }
-        NumberAnimation { target: ritual; property: "peel"; to: 1; duration: ritual.sealed ? 560 : 0; easing.type: Easing.InOutQuad }
+        ScriptAction { script: ritual.wrap() }
+    }
+
+    SequentialAnimation {
+        id: contents
         ScriptAction { script: sounds.play("slide") }
         NumberAnimation { target: ritual; property: "out"; to: 1; duration: 480; easing.type: Easing.OutCubic }
         ScriptAction { script: ritual.reach() }
@@ -220,8 +314,11 @@ Item {
 
     ParallelAnimation {
         id: back
+        ScriptAction { script: if (ritual.film) ritual.film.clear() }
+        NumberAnimation { target: ritual.card; property: "filmShown"; to: 1; duration: 260 }
+        NumberAnimation { target: ritual; property: "near"; to: 0; duration: 420; easing.type: Easing.InOutCubic }
         NumberAnimation { target: ritual; properties: "out,travel,enter,lit"; to: 0; duration: 300; easing.type: Easing.InOutCubic }
-        NumberAnimation { target: ritual; properties: "put,peel,over,dim"; to: 0; duration: 240 }
+        NumberAnimation { target: ritual; properties: "put,over,dim"; to: 0; duration: 240 }
         NumberAnimation { target: ritual; property: "show"; to: 0; duration: 420; easing.type: Easing.InOutCubic }
     }
     SequentialAnimation {

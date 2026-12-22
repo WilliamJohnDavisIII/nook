@@ -11,7 +11,7 @@ Fourteen systems in one bookcase, from the NES to the PSP, driven from the couch
 - **Real boxes on a real shelf.** Every game is a 3D box with its cover on the front and its title down the side. The sides are laid out the way each console's really were: the striped emblem on a SNES box, the N64 label at the foot, GameCube's logo on its black band, Genesis red. The title and colours come from the game and its cover, so every game you add gets one. SNES and N64 boxes are deep cardboard, Genesis games come in thick plastic clamshells, PS1 games are slim shiny jewel cases, PSP games come in tall slim UMD cases.
 - **Load it like you mean it.** Press play and the cartridge comes out of its box and goes into its own console: into the SNES's slot, under the PlayStation's lid, into the Wii's slit. Keep holding and you can blow the dust off first, or turn a disc over to look for scratches. Press again to skip it all.
 - **Pick up a box.** Turn it over for a card with how long you've played it, when you last did, and its discs.
-- **Sealed until you play it.** Games you've never opened are still in their wrap, and it peels off the first time you load one. Favourites get a tab above the box and a shelf of their own.
+- **Sealed until you play it.** Games you've never opened are still in their shrink wrap, creased at the corners and catching the light. The first time you load one, you pull it off yourself with the stick, the arrow keys or the mouse: cardboard boxes tear open, cases unzip round a strip first. Press play again and it's done for you. Favourites get a tab above the box and a shelf of their own.
 - **A room that follows the game.** The background is the cover blurred down to pure colour. Scroll fast and it melts through every game you pass, then settles on the one you stop at.
 - **Your theme, live.** Light or dark, it follows Omarchy's colours and changes the moment you switch themes.
 - **It knows what day it is.** The room warms at dawn and dusk and cools at night. December hangs lights along the shelf, and there's something on Halloween and at New Year.
@@ -42,7 +42,7 @@ Nothing here yet? Every console Nook plays stands in the empty drawer, grouped b
 
 ## Getting started
 
-Nook is built for [Omarchy](https://omarchy.org) on Arch Linux, and needs Qt 6 and SDL3.
+Nook is built for [Omarchy](https://omarchy.org) on Arch Linux, and needs Qt 6 and SDL3, with `qt6-shadertools` to build it.
 
 ```sh
 git clone https://github.com/WilliamJohnDavisIII/nook

@@ -11,7 +11,6 @@ Item {
     property string art: ""
     property real aspect: 1
     property color plain: "#444444"
-    property bool sealed: false
     property real unit: 1
 
     // Places run along the box from its head, as shares of its length; sizes across
@@ -243,15 +242,6 @@ Item {
             orientation: Gradient.Horizontal
             GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.36) }
             GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.12) }
-        }
-    }
-    Rectangle {
-        anchors.fill: parent
-        visible: spine.sealed
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.16) }
-            GradientStop { position: 0.12; color: Qt.rgba(1, 1, 1, 0.03) }
-            GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.1) }
         }
     }
 }

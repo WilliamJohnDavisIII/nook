@@ -133,9 +133,36 @@ for i in range(lap):
     mix = i / lap
     body[len(body) - lap + i] = body[len(body) - lap + i] * math.cos(mix * math.pi / 2) + breath[i] * math.sin(mix * math.pi / 2)
 save(folder / "blow.wav", body, .17)
-# Wrap coming away: a long pull with crackles all through it.
-peel = level(air(.55, hump(.6), (900, 1500), (3000, 5200), 8))
-crackle = random.Random(9)
-for _ in range(34):
-    add(peel, level(air(.006 + crackle.random() * .008, hump(.2), (1500, 1500), (6000, 5000), crackle.random())), crackle.random() * .5, .25 + crackle.random() * .5)
-save(folder / "peel.wav", peel, .15)
+# Wrap. Thin film doesn't hiss, it ticks: hundreds of tiny snaps, thicker where it
+# gives most, over a little of its own rustle.
+def film(seconds, shape, ticks, low, high, seed, rustle=.16):
+    rng = random.Random(seed)
+    samples = [s * rustle for s in level(air(seconds, shape, (low, low * 1.4), (high * .7, high), seed))]
+    for _ in range(ticks):
+        at = rng.random()
+        # Kept or not by how loud it is there, so the snaps bunch where it gives.
+        if rng.random() > shape(at) ** .7:
+            continue
+        ring, fall = rng.uniform(1700, 6200), rng.uniform(.0006, .003)
+        size = rng.random() ** 3 * .9 + .08
+        tick = [size * math.exp(-i / RATE / fall) * math.sin(2 * math.pi * ring * i / RATE + rng.random())
+                for i in range(int(RATE * fall * 6))]
+        add(samples, tick, at * (seconds - .02))
+    # The edge taken off, like everything else here.
+    soft, out = 0.0, []
+    for s in samples:
+        soft += .52 * (s - soft)
+        out.append(soft)
+    return out
+
+
+# A corner being picked at, and the film taking the strain.
+save(folder / "pick.wav", film(.34, hump(.3), 70, 900, 3800, 11), .10)
+# It gives, three ways, so a long pull doesn't sound like the same tear again and again.
+for n, (seconds, ticks, peak) in enumerate([(.17, 120, .2), (.23, 170, .35), (.29, 200, .15)]):
+    save(folder / f"tear{n + 1}.wav", film(seconds, hump(peak), ticks, 1000, 5200, 20 + n), .15)
+# The strip round a case: a quick zip that climbs.
+zip_ = film(.42, hump(.6), 330, 1300, 6000, 31, .3)
+save(folder / "strip.wav", add(zip_, level(air(.40, hump(.65), (900, 1900), (2200, 5600), 32)), 0, .35), .15)
+# All of it off, crumpling as it drops.
+save(folder / "crumple.wav", film(1.05, lambda t: (1 - t) ** 1.6 * (.55 + .45 * math.sin(t * 23) ** 2), 420, 700, 4400, 41, .12), .13)

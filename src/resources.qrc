@@ -70,7 +70,12 @@
         <file alias="sounds/slide.wav">sounds/slide.wav</file>
         <file alias="sounds/insert.wav">sounds/insert.wav</file>
         <file alias="sounds/blow.wav">sounds/blow.wav</file>
-        <file alias="sounds/peel.wav">sounds/peel.wav</file>
+        <file alias="sounds/pick.wav">sounds/pick.wav</file>
+        <file alias="sounds/tear1.wav">sounds/tear1.wav</file>
+        <file alias="sounds/tear2.wav">sounds/tear2.wav</file>
+        <file alias="sounds/tear3.wav">sounds/tear3.wav</file>
+        <file alias="sounds/strip.wav">sounds/strip.wav</file>
+        <file alias="sounds/crumple.wav">sounds/crumple.wav</file>
         <file alias="i18n/en.json">i18n/en.json</file>
     </qresource>
 </RCC>

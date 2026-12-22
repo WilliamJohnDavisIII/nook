@@ -30,6 +30,7 @@
 #include "sounds.h"
 #include "theme.h"
 #include "translator.h"
+#include "wrapfilm.h"
 
 namespace {
 QString gamesRoot() {
@@ -175,6 +176,7 @@ int main(int argc, char *argv[]) {
     previousHandler = qInstallMessageHandler(quietDeadSockets);
 
     QQuickStyle::setStyle("Material");
+    qmlRegisterType<WrapFilm>("Nook", 1, 0, "WrapFilm");
 
     // Installed before anything is translated, and every qsTr() binding is
     // re-evaluated when the Omarchy language changes.

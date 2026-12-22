@@ -2,6 +2,7 @@
 
 #include <QList>
 #include <QObject>
+#include <QPointF>
 #include <QStringList>
 #include <QTimer>
 
@@ -61,6 +62,9 @@ class Gamepad : public QObject {
     // Whether the pad was the last thing touched, so the hints can show the
     // buttons for whatever is in your hands.
     Q_PROPERTY(bool inUse READ inUse NOTIFY inUseChanged)
+    // Which way the stick, the D-pad or the arrow keys lean and how far: 1 at most,
+    // right and down positive. For pulling at something rather than stepping along.
+    Q_PROPERTY(QPointF lean READ lean NOTIFY leanChanged)
 
 public:
     explicit Gamepad(QObject *parent = nullptr);
@@ -80,6 +84,10 @@ public:
     Q_INVOKABLE void rumble(double deep, double light, int ms);
     Q_INVOKABLE void stopRumble();
 
+    QPointF lean() const { return m_lean; }
+    // A stick at rest is never quite at rest, so its middle counts as nothing.
+    static QPointF leanFrom(int stickX, int stickY);
+
     bool eventFilter(QObject *watched, QEvent *event) override;
 
     // 8BitDo pads are labelled like a Super Nintendo's: A on the right, B at the
@@ -91,6 +99,7 @@ signals:
     // Confirm let go, on the pad or the keyboard.
     void confirmReleased();
     void inUseChanged();
+    void leanChanged();
     void connectedChanged();
     void gameRunningChanged();
 
@@ -98,6 +107,7 @@ private:
     void poll();
     void refreshPads();
     void setInUse(bool inUse);
+    void updateLean();
 
     QList<void *> m_pads;
     QString m_name;
@@ -108,6 +118,9 @@ private:
     bool m_inUse = true;
     bool m_rumbleEnabled = true;
     StickDirection m_stick;
+    QPointF m_lean, m_padLean;
+    // Arrow keys down: left, right, up, down.
+    bool m_arrows[4] = {};
     QTimer m_timer;
     InputInterpreter m_interpreter;
 };

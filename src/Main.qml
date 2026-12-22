@@ -429,7 +429,7 @@ ApplicationWindow {
             confirmDown = true
         if (loading) {
             if (name === "play")
-                ritual.skip()
+                ritual.press()
             else if (name === "back" && ritual.cancel())
                 sounds.play("flip")
             return
@@ -1032,9 +1032,9 @@ ApplicationWindow {
                     recededTo: win.loading ? 0 : 0.12
                     show: chosen ? ritual.show : 0
                     hop: chosen ? ritual.hop : 0
-                    peel: chosen ? ritual.peel : 0
-                    shift: ritual.boxShift
-                    shownScale: ritual.boxScale
+                    shift: ritual.shownShift
+                    shownScale: ritual.shownScale
+                    unwrapped: chosen && ritual.opened
                     flip: chosen ? win.turned : 0
                     onActivated: { win.act("play"); win.confirmDown = false }
                     onHeldDown: win.act("play")
@@ -1113,8 +1113,10 @@ ApplicationWindow {
                 }
                 Text {
                     text: !win.current ? ""
+                          : ritual.phase === "wrap" ? ritual.wrapHint
                           : ritual.phase === "hold" ? (ritual.cartridge ? qsTr("Dusty contacts?") : qsTr("Any scratches?")) + "  " + qsTr("Let go to play")
                           : [win.current.systemLabel].concat(win.current.discs > 1 ? [qsTr("%n discs", "", win.current.discs)] : [],
+                                                             ritual.busy && ritual.opened ? [] :
                                                              [win.current.sealed ? qsTr("Still sealed") : win.playedText(win.current.lastPlayed, false)]).join("  ·  ")
                     color: theme.foreground
                     opacity: 0.62

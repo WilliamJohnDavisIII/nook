@@ -9,6 +9,7 @@
 
 #include "artwork.h"
 #include "dolphinpad.h"
+#include "filmsheet.h"
 #include "gamepad.h"
 #include "launcher.h"
 #include "library.h"
@@ -1254,6 +1255,84 @@ private slots:
         // In a game Select is the game's.
         frame.select = true;
         QVERIFY(input.update(frame, 64, true).isEmpty());
+    }
+
+    void stickLeansFromItsEdge()
+    {
+        QCOMPARE(Gamepad::leanFrom(0, 0), QPointF());
+        QCOMPARE(Gamepad::leanFrom(5000, -3000), QPointF());
+        QCOMPARE(Gamepad::leanFrom(32767, 0), QPointF(1, 0));
+        const QPointF half = Gamepad::leanFrom(-19000, 0);
+        QVERIFY(half.x() < -0.3 && half.x() > -0.7);
+        const QPointF corner = Gamepad::leanFrom(32767, 32767);
+        QVERIFY(std::hypot(corner.x(), corner.y()) < 1.001);
+    }
+
+    // However it's pulled, whatever the box and however the frames fall, the wrap
+    // comes off, never goes back on, and stays in one place in the world.
+    void wrapAlwaysComesOff_data()
+    {
+        QTest::addColumn<bool>("cardboard");
+        QTest::addColumn<double>("aspect");
+        QTest::addColumn<QString>("how");
+        for (const bool cardboard : {true, false})
+            for (const double aspect : {0.58, 1.0, 1.4})
+                for (const char *how : {"alone", "left", "right", "up", "down", "wild", "gentle", "mouse"})
+                    QTest::addRow("%s %.2f %s", cardboard ? "cardboard" : "case", aspect, how) << cardboard << aspect << how;
+    }
+    void wrapAlwaysComesOff()
+    {
+        QFETCH(bool, cardboard);
+        QFETCH(double, aspect);
+        QFETCH(QString, how);
+        FilmSheet film;
+        film.reset(cardboard ? FilmSheet::Shrink : FilmSheet::Case, float(aspect), 0.12f, 42);
+        std::mt19937 random(7);
+        std::uniform_real_distribution<float> any(-1, 1);
+        float seconds = 0, was = 0;
+        int frames = 0;
+        while (!film.gone() && seconds < 20) {
+            if (how == "alone") film.finish();
+            else if (how == "left") film.pull(-1, 0);
+            else if (how == "right") film.pull(1, 0);
+            else if (how == "up") film.pull(0, 1);
+            else if (how == "down") film.pull(0, -1);
+            else if (how == "wild") film.pull(any(random), any(random));
+            else if (how == "gentle") film.pull(-0.3f, -0.1f);
+            else film.drag(-std::min(1.6f, seconds * 1.5f), -std::min(0.4f, seconds * 0.4f));
+            const float frame = how == "wild" ? 0.03f + 0.03f * any(random) : 1.0f / 60;
+            film.advance(frame);
+            seconds += frame;
+            QVERIFY(film.progress() >= was);
+            was = film.progress();
+            if (++frames % 12)
+                continue;
+            for (const auto &node : film.nodes()) {
+                QVERIFY(std::isfinite(node.at.x()) && std::isfinite(node.at.y()) && std::isfinite(node.at.z()));
+                QVERIFY(node.at.length() < 25);
+            }
+        }
+        QVERIFY(film.gone());
+        QCOMPARE(film.progress(), 1.0f);
+        if (how == "alone")
+            QVERIFY2(seconds > 2.0f && seconds < 3.1f, qPrintable(QString::number(seconds)));
+    }
+    void wrapWaitsForYou()
+    {
+        FilmSheet film, twin;
+        for (FilmSheet *each : {&film, &twin})
+            each->reset(FilmSheet::Shrink, 1.36f, 0.17f, 5);
+        for (int i = 0; i < 60 * 30; ++i)
+            film.advance(1.0f / 60);
+        QVERIFY(film.progress() < 0.1f);
+        // The same game always tears the same way.
+        film = twin;
+        for (int i = 0; i < 90; ++i) {
+            film.finish(); twin.finish();
+            film.advance(1.0f / 60); twin.advance(1.0f / 60);
+        }
+        QCOMPARE(film.nodes().front().at, twin.nodes().front().at);
+        QCOMPARE(film.progress(), twin.progress());
     }
 
     void wavIsRead()

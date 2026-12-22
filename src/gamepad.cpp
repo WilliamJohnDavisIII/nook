@@ -187,6 +187,18 @@ void Gamepad::setInUse(bool inUse) {
 // Watches the whole app for the keyboard. Shortcuts swallow a key going down but
 // say nothing of it coming up, and holding confirm needs both.
 bool Gamepad::eventFilter(QObject *, QEvent *event) {
+    if (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) {
+        const int key = static_cast<QKeyEvent *>(event)->key();
+        const int arrow = key == Qt::Key_Left ? 0 : key == Qt::Key_Right ? 1 : key == Qt::Key_Up ? 2 : key == Qt::Key_Down ? 3 : -1;
+        if (arrow >= 0 && !(event->type() == QEvent::KeyRelease && static_cast<QKeyEvent *>(event)->isAutoRepeat())) {
+            m_arrows[arrow] = event->type() != QEvent::KeyRelease;
+            updateLean();
+        }
+    } else if (event->type() == QEvent::ApplicationDeactivate) {
+        // Whatever comes up now, comes up somewhere else.
+        std::fill(std::begin(m_arrows), std::end(m_arrows), false);
+        updateLean();
+    }
     if (event->type() == QEvent::KeyPress || event->type() == QEvent::ShortcutOverride
         || event->type() == QEvent::MouseButtonPress) {
         setInUse(false);
@@ -196,6 +208,28 @@ bool Gamepad::eventFilter(QObject *, QEvent *event) {
             emit confirmReleased();
     }
     return false;
+}
+
+QPointF Gamepad::leanFrom(int stickX, int stickY) {
+    constexpr double Rest = 0.2;
+    const double x = std::clamp(stickX / 32767.0, -1.0, 1.0), y = std::clamp(stickY / 32767.0, -1.0, 1.0);
+    const double far = std::hypot(x, y);
+    if (far <= Rest)
+        return {};
+    // From nothing at the edge of the middle to all of it at the rim.
+    const double strength = std::min(1.0, (far - Rest) / (0.95 - Rest));
+    return {x / far * strength, y / far * strength};
+}
+
+void Gamepad::updateLean() {
+    QPointF keys(m_arrows[1] - m_arrows[0], m_arrows[3] - m_arrows[2]);
+    if (keys.x() != 0 && keys.y() != 0)
+        keys *= M_SQRT1_2;
+    const QPointF lean = keys.isNull() ? m_padLean : keys;
+    if (lean == m_lean)
+        return;
+    m_lean = lean;
+    emit leanChanged();
 }
 
 void Gamepad::refreshPads() {
@@ -260,6 +294,14 @@ void Gamepad::poll() {
         frame.select |= button(SDL_GAMEPAD_BUTTON_BACK);
         frame.start |= button(SDL_GAMEPAD_BUTTON_START);
     }
+
+    QPointF lean(frame.right - frame.left, frame.down - frame.up);
+    if (lean.isNull())
+        lean = leanFrom(stickX, stickY);
+    else if (lean.x() != 0 && lean.y() != 0)
+        lean *= M_SQRT1_2;
+    m_padLean = active && !m_gameRunning ? lean : QPointF();
+    updateLean();
 
     m_stick = StickDirection::from(stickX, stickY, m_stick);
     frame.left |= m_stick.x < 0;

@@ -104,7 +104,8 @@ QList<qint16> Sounds::readWav(const QByteArray &file, int *rate) {
 
 Sounds::Sounds(QObject *parent) : QObject(parent), m_stream(std::make_unique<Stream>(&m_mixer)) {
     int rate = 44100;
-    for (const QString name : {"move", "shelf", "lift", "flip", "slide", "insert", "blow", "peel"}) {
+    for (const QString name : {"move", "shelf", "lift", "flip", "slide", "insert", "blow",
+                               "pick", "tear1", "tear2", "tear3", "strip", "crumple"}) {
         QFile file(":/sounds/" + name + ".wav");
         if (file.open(QIODevice::ReadOnly))
             m_clips.insert(name, readWav(file.readAll(), &rate));

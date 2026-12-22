@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import Nook
 
 // One game, as the box it came in: a front and a spine meeting at a corner,
 // turned a little away from you, standing on the shelf. The selected game turns
@@ -27,7 +28,10 @@ Item {
     // shelf it is, and how much of its wrap has come away.
     property real show: 0
     property real hop: 0
-    property real peel: 0
+    // The film being pulled off, while it is, and how much of the still film shows.
+    readonly property alias film: pulled
+    property real filmShown: 1
+    onPathChanged: filmShown = 1
     property real shift: 300 * unit
     property real shownScale: 0.7
     // Being turned over: at 0.5 it's edge on, and from there its card takes over.
@@ -58,6 +62,28 @@ Item {
     readonly property real boxWidth: fitHeight * aspect
     readonly property real boxHeight: fitHeight
     readonly property real depth: boxWidth * thickness
+
+    // Never opened, so still in its film: thin and tight on cardboard, crisper and
+    // folded round a plastic case. Each game's creases are its own, and stay put.
+    readonly property bool cardboard: look.form === "cart-box" || look.form === "small-box"
+    readonly property real filmSeed: {
+        let sum = 7
+        for (let i = 0; i < title.length; ++i)
+            sum = (sum * 31 + title.charCodeAt(i)) % 9973
+        return sum / 100
+    }
+    component Film: ShaderEffect {
+        property var source
+        property real amount: card.filmShown
+        property real angle: card.radians
+        property real side: 0
+        property real tight: card.cardboard ? 1 : 0
+        property real seed: card.filmSeed
+        property size face: Qt.size(width / Math.max(1, height), 1)
+        fragmentShader: "qrc:/shaders/film.frag.qsb"
+    }
+    Component { id: frontFilm; Film {} }
+    Component { id: sideFilm; Film { side: 1 } }
 
     // Turned away by this many degrees, enough to read its side; the selected one
     // faces you more.
@@ -243,6 +269,7 @@ Item {
                 layer.enabled: true
                 layer.smooth: true
                 layer.mipmap: true
+                layer.effect: card.sealed ? sideFilm : null
                 transform: Matrix4x4 { matrix: card.turned(card.radians - Math.PI / 2, card.depth, card.boxHeight) }
 
                 BoxSpine {
@@ -252,7 +279,6 @@ Item {
                     art: card.hasArt ? card.art : ""
                     aspect: card.aspect
                     plain: drawn.edge
-                    sealed: card.sealed && card.peel < 0.5
                     unit: card.unit
                 }
             }
@@ -266,6 +292,7 @@ Item {
                 layer.enabled: true
                 layer.smooth: true
                 layer.mipmap: true
+                layer.effect: card.sealed ? frontFilm : null
                 transform: Matrix4x4 { matrix: card.turned(card.radians, 0, card.boxHeight) }
 
                 Image {
@@ -321,86 +348,6 @@ Item {
                     }
                 }
 
-                // Never opened: still in its wrap. Tighter light than the box's own,
-                // a seam across, and now and then a glint going over. It comes off
-                // from the right, bunching up as it goes.
-                Item {
-                    id: wrap
-                    visible: card.sealed && card.peel < 1
-                    width: parent.width * (1 - card.peel)
-                    height: parent.height
-                    clip: true
-
-                    Rectangle {
-                        width: front.width
-                        height: parent.height
-                        gradient: Gradient {
-                            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.2) }
-                            GradientStop { position: 0.1; color: Qt.rgba(1, 1, 1, 0.05) }
-                            GradientStop { position: 0.86; color: Qt.rgba(1, 1, 1, 0.03) }
-                            GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.16) }
-                        }
-                    }
-                    // Creases pulled tight at the corners.
-                    Repeater {
-                        model: [[0.02, 0.05, 38, 0.2], [0.05, 0.02, 52, 0.15], [0.86, 0.93, 40, 0.18], [0.8, 0.96, 28, 0.13], [0.88, 0.06, -42, 0.16], [0.01, 0.92, -36, 0.16]]
-                        delegate: Rectangle {
-                            required property var modelData
-                            x: front.width * modelData[0]
-                            y: front.height * modelData[1]
-                            width: front.width * modelData[3]
-                            height: Math.max(1, 1.6 * card.unit)
-                            rotation: modelData[2]
-                            color: Qt.rgba(1, 1, 1, 0.34)
-                            antialiasing: true
-                        }
-                    }
-                    Rectangle {
-                        y: front.height * 0.72
-                        width: front.width
-                        height: Math.max(1, card.unit)
-                        color: Qt.rgba(1, 1, 1, 0.2)
-                    }
-                    Rectangle {
-                        id: glint
-                        property real pass: 0.16
-                        x: front.width * (pass * 1.7 - 0.45)
-                        y: -front.height * 0.25
-                        width: front.width * 0.13
-                        height: front.height * 1.5
-                        rotation: 24
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0) }
-                            GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, 0.34) }
-                            GradientStop { position: 0.6; color: Qt.rgba(1, 1, 1, 0.12) }
-                            GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0) }
-                        }
-                        SequentialAnimation on pass {
-                            running: wrap.visible && card.isCurrent && !card.reducedMotion && !launcher.running
-                            loops: Animation.Infinite
-                            PauseAnimation { duration: 2600 }
-                            NumberAnimation { to: 1; duration: 1300; easing.type: Easing.InOutSine }
-                            PropertyAction { value: 0 }
-                            PauseAnimation { duration: 1400 }
-                            NumberAnimation { to: 0.16; duration: 500; easing.type: Easing.OutSine }
-                        }
-                    }
-                    Rectangle {
-                        visible: card.peel > 0
-                        anchors.right: parent.right
-                        width: front.width * (0.05 + card.peel * 0.1)
-                        height: parent.height
-                        gradient: Gradient {
-                            orientation: Gradient.Horizontal
-                            GradientStop { position: 0.0; color: Qt.rgba(0, 0, 0, 0.3) }
-                            GradientStop { position: 0.35; color: Qt.rgba(1, 1, 1, 0.65) }
-                            GradientStop { position: 0.6; color: Qt.rgba(1, 1, 1, 0.25) }
-                            GradientStop { position: 1.0; color: Qt.rgba(1, 1, 1, 0.75) }
-                        }
-                    }
-                }
-
                 // The corner catches the light, and the top edge a little less.
                 Rectangle {
                     width: Math.max(1, 1.5 * card.unit)
@@ -414,25 +361,110 @@ Item {
                 }
             }
         }
+
+        // The film once it's being pulled. Over the box and not in it, as it goes well
+        // past the box's edges.
+        WrapFilm {
+            id: pulled
+            anchors.fill: parent
+            visible: on
+            box: Qt.size(card.boxWidth, card.boxHeight)
+            depth: card.depth
+            cornerX: box.cornerX
+            floorY: card.height
+            angle: card.radians
+            eye: card.eye
+            cardboard: card.cardboard
+            seed: card.filmSeed
+            FrameAnimation { running: pulled.on; onTriggered: pulled.advance(frameTime) }
+        }
     }
 
+    // Still wrapped, and yours to unwrap.
+    property bool unwrapped: false
+    readonly property bool wrapped: isCurrent && sealed && !unwrapped && !reducedMotion
+    // The last hand on it was the mouse's.
+    property bool byMouse: false
+
     MouseArea {
+        id: reachFor
+        // Held up to be unwrapped, you can take hold anywhere: the box is bigger than
+        // it stood on the shelf, and the film hangs well off it.
+        readonly property bool unwrapping: card.wrapped && card.show > 0
+        readonly property real reach: unwrapping ? 3000 * card.unit : 0
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        width: card.frontShown + card.spineShown
-        height: card.boxHeight
-        cursorShape: Qt.PointingHandCursor
+        anchors.bottomMargin: -reach
+        width: card.frontShown + card.spineShown + reach * 2
+        height: card.boxHeight + reach * 2
+        cursorShape: !unwrapping ? Qt.PointingHandCursor : pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        // A drag pulls the film, where on an open box it would move the shelf.
+        preventStealing: card.wrapped
+
+        // Measured in the window, as the box moves under the hand.
+        property point from
+        property point at
+        property bool dragged: false
+
+        function tug() {
+            if (pressed && dragged && pulled.on)
+                pulled.drag((at.x - from.x) / card.shownScale, (at.y - from.y) / card.shownScale)
+        }
+        function letGo() {
+            if (dragged && pulled.on)
+                pulled.pull(0, 0)
+        }
+
+        onPressed: mouse => {
+            from = at = mapToItem(null, mouse.x, mouse.y)
+            dragged = false
+            card.byMouse = true
+            nudge.stop()
+        }
+        onPositionChanged: mouse => {
+            if (!(mouse.buttons & Qt.LeftButton) || !(card.wrapped || pulled.on))
+                return
+            at = mapToItem(null, mouse.x, mouse.y)
+            if (!dragged && Math.hypot(at.x - from.x, at.y - from.y) > 8 * card.unit) {
+                dragged = true
+                // Straight off the shelf: it comes up to meet your hand.
+                if (card.show === 0)
+                    card.activated()
+            }
+            tug()
+        }
         onClicked: mouse => {
+            if (dragged)
+                return
             if (!card.isCurrent)
                 card.picked()
             else if (mouse.button === Qt.RightButton)
                 card.turnedOver()
-            else
+            else if (!unwrapping)
                 card.activated()
+            else if (pulled.on)
+                nudge.restart()
         }
         // Held rather than clicked: the same, with your finger still down.
-        onPressAndHold: mouse => { if (card.isCurrent && mouse.button === Qt.LeftButton) card.heldDown() }
-        onReleased: gamepad.confirmReleased()
+        onPressAndHold: mouse => {
+            if (card.isCurrent && !dragged && !unwrapping && !pulled.on && mouse.button === Qt.LeftButton)
+                card.heldDown()
+        }
+        onReleased: { letGo(); gamepad.confirmReleased() }
+        onCanceled: letGo()
+
+        Connections {
+            target: pulled
+            // Once it's ready to be pulled, if you already are.
+            function onOnChanged() { Qt.callLater(reachFor.tug) }
+        }
+        // A click doesn't open it. The corner lifts, to show where it gives.
+        SequentialAnimation {
+            id: nudge
+            ScriptAction { script: pulled.pull(-0.5, -0.2) }
+            PauseAnimation { duration: 170 }
+            ScriptAction { script: pulled.pull(0, 0) }
+        }
     }
 }
