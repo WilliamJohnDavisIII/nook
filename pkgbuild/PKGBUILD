@@ -1,6 +1,6 @@
 pkgname=nook
-pkgver=0.6.0
-pkgrel=2
+pkgver=0.7.0
+pkgrel=1
 pkgdesc='A calm little drawer for your retro games'
 arch=('aarch64' 'x86_64')
 license=('MIT')

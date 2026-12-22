@@ -30,7 +30,7 @@ Fourteen systems in one bookcase, from the NES to the PSP, driven from the couch
 
 ![Searching for "metal": Metal Gear games from the PS1, Game Boy Color and PSP on one shelf](docs/search.png)
 
-![Chrono Trigger going into the SNES, with its box beside it](docs/loading.png)
+![Castlevania: Symphony of the Night going into the PlayStation under its open lid, with its case beside it](docs/loading.png)
 
 ![Skies of Arcadia on the Dreamcast shelf, with its two discs peeking out, in Tokyo Night](docs/dreamcast.png)
 
