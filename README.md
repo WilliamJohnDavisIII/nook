@@ -8,7 +8,7 @@ Fourteen systems in one bookcase, from the NES to the PSP, driven from the couch
 
 ## What it's like
 
-- **Real boxes on a real shelf.** Every game is a 3D box with its cover on the front and its title down the side, on the stock that console's boxes came in. SNES and N64 boxes are deep cardboard, Genesis games come in thick plastic clamshells, PS1 games are slim shiny jewel cases, PSP games come in tall slim UMD cases.
+- **Real boxes on a real shelf.** Every game is a 3D box with its cover on the front and its title down the side. The sides are laid out the way each console's really were: the striped emblem on a SNES box, the N64 label at the foot, GameCube's logo on its black band, Genesis red. The title and colours come from the game and its cover, so every game you add gets one. SNES and N64 boxes are deep cardboard, Genesis games come in thick plastic clamshells, PS1 games are slim shiny jewel cases, PSP games come in tall slim UMD cases.
 - **Load it like you mean it.** Press play and the cartridge comes out of its box and goes into its own console: into the SNES's slot, under the PlayStation's lid, into the Wii's slit. Keep holding and you can blow the dust off first, or turn a disc over to look for scratches. Press again to skip it all.
 - **Pick up a box.** Turn it over for a card with how long you've played it, when you last did, and its discs.
 - **Sealed until you play it.** Games you've never opened are still in their wrap, and it peels off the first time you load one. Favourites get a tab above the box and a shelf of their own.
@@ -33,6 +33,8 @@ Fourteen systems in one bookcase, from the NES to the PSP, driven from the couch
 ![Chrono Trigger going into the SNES, with its box beside it](docs/loading.png)
 
 ![Skies of Arcadia on the Dreamcast shelf, with its two discs peeking out, in Tokyo Night](docs/dreamcast.png)
+
+![The sides of fourteen boxes, one for each console, each in that console's own layout](docs/sides.png)
 
 ![All fourteen consoles Nook plays, rendered from 3D models made for it](docs/consoles.png)
 
@@ -230,8 +232,9 @@ bin/install       # builds the package and installs it
 bin/make-sounds   # regenerates the sounds in src/sounds/
 bin/build-flycast   # builds the Dreamcast emulator for this machine's memory pages
 bin/render-consoles   # renders the consoles in src/consoles/ again from their 3D models
+bin/render-spines   # draws the logos on the sides of the boxes in src/spines/ again
 ```
 
 ## License
 
-Nook's code is [MIT](LICENSE). The sounds, the 3D models of the consoles and the little games on their screens are original to this project. The logos on the consoles are trademarks of Nintendo, Sega and Sony, taken from Wikimedia Commons, and Nook isn't connected with any of them. The games, box art and console names shown in the screenshots belong to their owners.
+Nook's code is [MIT](LICENSE). The sounds, the 3D models of the consoles and the little games on their screens are original to this project. The logos on the consoles and boxes are trademarks of Nintendo, Sega and Sony, taken from Wikimedia Commons, and Nook isn't connected with any of them. The games, box art and console names shown in the screenshots belong to their owners.
