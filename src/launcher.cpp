@@ -229,6 +229,11 @@ LaunchPlan Launcher::plan(const QString &system, const QString &path, const Laun
                           "--config=Dolphin.Analytics.PermissionAsked=True", "--config=Dolphin.Analytics.Enabled=False",
                           // When the game asks for the next disc, put it in.
                           "--config=Dolphin.Core.AutoDiscChange=True",
+                          // Closing a Wii game only presses the console's power button, and
+                          // some games (Super Paper Mario) hang there on "Shutting down":
+                          // bugs.dolphin-emu.org/issues/12932. A second close always ends it,
+                          // as long as no question comes up in between.
+                          "--config=Dolphin.Interface.ConfirmStop=False",
                           "--exec=" + path};
         // The Wii Remote, emulated, on the pad Nook mapped for it.
         if (system == "wii")

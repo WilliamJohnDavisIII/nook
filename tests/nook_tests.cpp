@@ -594,6 +594,7 @@ private slots:
         QVERIFY(plan.arguments.contains("--exec=" + game));
         QVERIFY(plan.arguments.contains("--batch"));
         QVERIFY(plan.arguments.contains("--config=Dolphin.Analytics.Enabled=False"));
+        QVERIFY(plan.arguments.contains("--config=Dolphin.Interface.ConfirmStop=False"));
         QVERIFY(plan.environment.isEmpty());
 
         paths.x11Scale = 2;
