@@ -457,6 +457,52 @@ private slots:
         QCOMPARE(Library::systemById("psp")->thumbnailSystem, QString("Sony - PlayStation Portable"));
     }
 
+    void everySystemHasABoxSide()
+    {
+        QFile side(QStringLiteral(NOOK_SOURCE "/BoxSpine.qml")), resources(QStringLiteral(NOOK_SOURCE "/resources.qrc"));
+        QVERIFY(side.open(QIODevice::ReadOnly) && resources.open(QIODevice::ReadOnly));
+        const QString qml = side.readAll(), listed = resources.readAll();
+        for (const auto &system : Library::systems())
+            QVERIFY2(qml.contains(QRegularExpression("\\n +" + system.id + ": \\{ ")), qPrintable(system.id));
+        // Every logo it names is there, and packed.
+        auto marks = QRegularExpression("\\[\"([a-z0-9-]+)\", 0\\.").globalMatch(qml);
+        int count = 0;
+        while (marks.hasNext()) {
+            const QString picture = "spines/" + marks.next().captured(1) + ".png";
+            QVERIFY2(!QImage(QStringLiteral(NOOK_SOURCE "/") + picture).isNull(), qPrintable(picture));
+            QVERIFY2(listed.contains("alias=\"" + picture + "\""), qPrintable(picture));
+            ++count;
+        }
+        QVERIFY(count >= 12);
+    }
+
+    void boxSidesTakeTheirColoursFromTheCover()
+    {
+        QCOMPARE(Library::printedTitle("The Legend of Zelda - Majora's Mask"), QStringList({"The Legend of Zelda", "Majora's Mask"}));
+        QCOMPARE(Library::printedTitle("X-Men"), QStringList({"X-Men"}));
+
+        QTemporaryDir root;
+        Library library(root.path(), root.filePath("s.ini"));
+        // A green cover with yellow lettering, beside a console's grey strip.
+        QImage cover(400, 400, QImage::Format_RGB32);
+        cover.fill(QColor("#0d4a1c"));
+        for (int y = 0; y < 400; ++y)
+            for (int x = 0; x < 400; ++x)
+                if (x < 80)
+                    cover.setPixelColor(x, y, QColor("#c0c0c8"));
+                else if (y > 100 && y < 160 && x > 140)
+                    cover.setPixelColor(x, y, QColor("#f2d21a"));
+        const QString path = root.filePath("cover.png");
+        QVERIFY(cover.save(path));
+        const QVariantMap colours = library.printed(path, "gb");
+        QVERIFY(colours["paper"].value<QColor>().green() > colours["paper"].value<QColor>().red() * 2);
+        QVERIFY(colours["ink"].value<QColor>().lightness() > 200);
+        const QColor accent = colours["accent"].value<QColor>();
+        QVERIFY(accent.red() > 200 && accent.green() > 180 && accent.blue() < 90);
+        // With no cover to go by, there's nothing to lend.
+        QVERIFY(library.printed("", "gb").isEmpty());
+    }
+
     void launchCommandsPickTheRightEmulator()
     {
         QTemporaryDir root;

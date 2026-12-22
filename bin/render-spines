@@ -1,0 +1,8 @@
+#!/bin/sh
+# Draws the logos for the sides of the boxes, in src/spines/, again. Needs Node,
+# rsvg-convert and ImageMagick.
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+cd "$ROOT/art/consoles"
+exec node spines.mjs

@@ -18,6 +18,7 @@
 #include <QSet>
 #include <QTextStream>
 #include <algorithm>
+#include <cmath>
 
 namespace {
 QString stateKey(const QString &path) {
@@ -115,7 +116,7 @@ const QList<SystemInfo> &Library::systems() {
          "Sony - PlayStation 2", {}, true, true, {"keep", 0.72, 0.1, 0.11, 0.88, "silver"}},
         // PPSSPP can't read a playlist, so a chosen disc is handed over as itself.
         {"psp", "PSP", "playstation", {"iso", "cso", "pbp", "chd"}, "Sony - PlayStation Portable", "ppsspp", true,
-         true, {"umd-case", 0.58, 0.1, 0.11, 0.8, "umd"}},
+         true, {"umd-case", 0.58, 0.14, 0.11, 0.8, "umd"}},
     };
     return list;
 }
@@ -737,6 +738,97 @@ QColor Library::edgeColour(const QString &art) const {
         }
     const qint64 count = qint64(edge.width()) * edge.height();
     return *known.insert(art, QColor(int(red / count), int(green / count), int(blue / count)));
+}
+
+QStringList Library::printedTitle(const QString &title) {
+    const int dash = title.indexOf(" - ");
+    if (dash <= 0)
+        return {title};
+    return {title.left(dash).trimmed(), title.mid(dash + 3).trimmed()};
+}
+
+static double brightness(const QColor &colour) {
+    const auto linear = [](double c) { return c <= 0.03928 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4); };
+    return 0.2126 * linear(colour.redF()) + 0.7152 * linear(colour.greenF()) + 0.0722 * linear(colour.blueF());
+}
+
+static double contrast(const QColor &a, const QColor &b) {
+    const double x = brightness(a), y = brightness(b);
+    return (qMax(x, y) + 0.05) / (qMin(x, y) + 0.05);
+}
+
+QVariantMap Library::printed(const QString &art, const QString &system, const QColor &ground) const {
+    static QHash<QString, QVariantMap> known;
+    const QString key = art + '|' + system + '|' + (ground.isValid() ? ground.name() : QString());
+    const auto found = known.constFind(key);
+    if (found != known.constEnd())
+        return *found;
+
+    // How much of the cover is the console's own strip, down the left or across the top.
+    static const QHash<QString, double> left{{"gb", 0.21},      {"gbc", 0.19}, {"gba", 0.24}, {"nds", 0.14},
+                                             {"genesis", 0.19}, {"ps1", 0.17}, {"dreamcast", 0.15}};
+    static const QHash<QString, double> top{{"gc", 0.12}, {"wii", 0.12}, {"ps2", 0.1}, {"psp", 0.17}};
+    const QImage cover(art);
+    if (cover.isNull())
+        return {};
+    const int x = int(cover.width() * left.value(system)), y = int(cover.height() * top.value(system));
+    const QImage small = cover.copy(x, y, cover.width() - x, cover.height() - y)
+                             .scaled(72, 72, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                             .convertToFormat(QImage::Format_RGB32);
+
+    struct Shade { double red = 0, green = 0, blue = 0, near = 0; int count = 0; };
+    QHash<int, Shade> shades;
+    for (int row = 0; row < small.height(); ++row)
+        for (int column = 0; column < small.width(); ++column) {
+            const QRgb pixel = small.pixel(column, row);
+            Shade &shade = shades[(qRed(pixel) / 43) * 36 + (qGreen(pixel) / 43) * 6 + qBlue(pixel) / 43];
+            shade.red += qRed(pixel);
+            shade.green += qGreen(pixel);
+            shade.blue += qBlue(pixel);
+            ++shade.count;
+            // What's by the corner is what runs on around it.
+            shade.near += column < 18 ? 3 : 1;
+        }
+    QList<int> order = shades.keys();
+    std::sort(order.begin(), order.end());
+    const auto colourOf = [](const Shade &s) {
+        return QColor(int(s.red / s.count), int(s.green / s.count), int(s.blue / s.count));
+    };
+
+    QColor paper;
+    double best = -1;
+    for (const int bin : std::as_const(order)) {
+        const QColor colour = colourOf(shades[bin]);
+        const double score = shades[bin].near * (0.7 + colour.hsvSaturationF() * colour.valueF());
+        if (score > best) {
+            best = score;
+            paper = colour;
+        }
+    }
+    const QColor base = ground.isValid() ? ground : paper;
+    const QColor light("#f6f4ee"), dark("#17171a");
+    const QColor ink = contrast(light, base) >= contrast(dark, base) * 0.6 ? light : dark;
+    QColor accent = ink;
+    best = 0;
+    for (const int bin : std::as_const(order)) {
+        const Shade &shade = shades[bin];
+        QColor colour = colourOf(shade);
+        // A speck isn't a colour of the cover, and a dull one isn't worth lettering in.
+        if (shade.count < 26 || colour.hsvSaturationF() < 0.5 || colour.valueF() < 0.3)
+            continue;
+        // Lettering is printed brighter than the picture's shadows, and always
+        // on the same side of the paper as plain ink would be.
+        if (ink == light)
+            colour = QColor::fromHsvF(qMax(0.0f, colour.hsvHueF()), colour.hsvSaturationF(), qMax(0.92f, colour.valueF()));
+        if (contrast(colour, base) < 4.2 || (brightness(colour) > brightness(base)) != (ink == light))
+            continue;
+        const double score = std::sqrt(shade.count) * colour.hsvSaturationF() * std::sqrt(contrast(colour, base));
+        if (score > best) {
+            best = score;
+            accent = colour;
+        }
+    }
+    return *known.insert(key, QVariantMap{{"paper", paper}, {"ink", ink}, {"accent", accent}});
 }
 
 QVariantList Library::lineup(const QString &family) const {

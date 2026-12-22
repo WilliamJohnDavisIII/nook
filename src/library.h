@@ -147,6 +147,12 @@ public:
     Q_INVOKABLE QString consoleArt(const QString &system, const QString &kind = {}) const;
     // The colour a cover has along its left edge, for the side of its box.
     Q_INVOKABLE QColor edgeColour(const QString &art) const;
+    // The colours a cover would lend the side of its box: paper is what most of it
+    // is, ink reads on that, and accent is the strongest colour that stands out on
+    // the paper, or on ground if that's given. The console's own strip doesn't count.
+    Q_INVOKABLE QVariantMap printed(const QString &art, const QString &system, const QColor &ground = {}) const;
+    // A title as a box's side has it: the name, then what follows it, if anything.
+    Q_INVOKABLE static QStringList printedTitle(const QString &title);
     // Every system in a family (all of them, games or not), for the empty drawer.
     Q_INVOKABLE QVariantList lineup(const QString &family) const;
     // The family a shelf belongs to. Recently played is a family of its own.
