@@ -1,3 +1,4 @@
+#include <QJsonArray>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -439,14 +440,14 @@ private slots:
             QFile resources(QStringLiteral(NOOK_SOURCE "/resources.qrc"));
             QVERIFY(resources.open(QIODevice::ReadOnly));
             const QByteArray listed = resources.readAll();
-            for (const char *kind : {"", "small", "open"}) {
+            for (const char *kind : {"", "small"}) {
                 const QString art = library.consoleArt(system.id, kind).mid(5);
                 const QImage picture(QStringLiteral(NOOK_SOURCE "/") + art);
                 QVERIFY2(!picture.isNull(), qPrintable(art));
                 QVERIFY2(listed.contains(QString("<file alias=\"%1\">%1</file>").arg(art).toUtf8()), qPrintable(art));
                 if (qstrcmp(kind, "small") == 0)
                     continue;
-                const double ratio = library.look(system.id)[qstrcmp(kind, "open") == 0 ? "openRatio" : "consoleRatio"].toDouble();
+                const double ratio = library.look(system.id)["consoleRatio"].toDouble();
                 QVERIFY2(qAbs(ratio - double(picture.height()) / picture.width()) < 0.002, qPrintable(art));
             }
         }
@@ -456,6 +457,36 @@ private slots:
         QCOMPARE(library.lineup("handheld").size(), 4);
         QCOMPARE(Library::systemById("wii")->thumbnailSystem, QString("Nintendo - Wii"));
         QCOMPARE(Library::systemById("psp")->thumbnailSystem, QString("Sony - PlayStation Portable"));
+    }
+
+    void everySystemHasItsLoading()
+    {
+        QFile table(QStringLiteral(NOOK_SOURCE "/show/shows.js")), resources(QStringLiteral(NOOK_SOURCE "/resources.qrc"));
+        QVERIFY(table.open(QIODevice::ReadOnly) && resources.open(QIODevice::ReadOnly));
+        const QByteArray listed = resources.readAll(), js = table.readAll();
+        const QJsonObject shows = QJsonDocument::fromJson(js.mid(js.indexOf('{'))).object();
+        for (const auto &system : Library::systems()) {
+            const QJsonObject show = shows[system.id].toObject(), lid = show["lid"].toObject();
+            QVERIFY2(!show.isEmpty(), qPrintable(system.id));
+            const bool disc = show.contains("disc");
+            // It has a disc to put in or a cartridge, and somewhere to put it.
+            QVERIFY2(disc != show.contains("game"), qPrintable(system.id));
+            QVERIFY2(disc || show.contains("seat"), qPrintable(system.id));
+            QCOMPARE(show["game"].toObject()["quads"].toArray().size(), show["game"].toObject()["n"].toInt());
+            QStringList pictures{"off", "on"};
+            if (show["casts"].toInt()) pictures << "in";
+            if (show["front"].toInt()) pictures << "front";
+            if (show["press"].toInt()) pictures << "press";
+            if (!disc) pictures << "game";
+            if (!lid.isEmpty()) pictures << "lid";
+            if (!lid.isEmpty() && disc) pictures << "light";
+            if (lid["mask"].toInt()) pictures << "mask";
+            for (const QString &picture : pictures) {
+                const QString path = "show/" + system.id + "-" + picture + ".webp";
+                QVERIFY2(QFile::exists(QStringLiteral(NOOK_SOURCE "/") + path), qPrintable(path));
+                QVERIFY2(listed.contains(QString("<file alias=\"%1\">%1</file>").arg(path).toUtf8()), qPrintable(path));
+            }
+        }
     }
 
     void everySystemHasABoxSide()

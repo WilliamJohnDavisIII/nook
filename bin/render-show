@@ -1,0 +1,12 @@
+#!/bin/sh
+# Renders what's seen when a game is loaded, in src/show/, again from the models in
+# art/consoles/: each console off, on and opening, and its cartridge turning to go
+# in. Needs Node, Chromium, rsvg-convert and ImageMagick, and the graphics card for
+# a good while. Name some to do only those: snes n64. Set TILE=2048 on a graphics
+# card that can take it, and CHROMIUM if it isn't in the usual place.
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+cd "$ROOT/art/consoles"
+[ -d node_modules ] || npm ci --ignore-scripts
+exec node show.mjs --spp 200 "$@"

@@ -3,7 +3,7 @@ import { sheet, text, piece, badge } from '../art.js'
 // 4.4 by 15.7 by 21.5 cm, upright in its grey stand.
 export default {
     min: [-3.3, 0, -11.4], max: [3.3, 18.6, 12.6], el: -0.6, yaw: 30, fov: 9, long: 'height', exposure: 1.18,
-    spots: { slit: [-0.15, 11.6, 10.8], slitTop: [-0.15, 17.0, 10.8], slitBottom: [-0.15, 6.2, 10.8] },
+    show: { kind: 'slot', disc: [0.02, 11.6, 2.0, 6.0], discU: [0, 0, -1], discV: [0, 1, 0], discFrom: [0, 0, 18.6], plane: [1, 0, 0, 0.02] },
     decals: [
         sheet(100, 44, piece('Wii.svg', [0, 0, 0.93, 1], 0, 0, 100, 44, '#8f9197')),
         sheet(60, 16, text(30, 12, 11, 'POWER', { fill: '#84868c' }), 400),
@@ -52,10 +52,10 @@ void paint(float id, vec3 p, inout vec3 n, inout Mat m) {
         if (n.x > 0.7) { vec4 b = decal(D4, vec2(-p.z, p.y), vec2(8.6, 16.6), vec2(2.4, 0.62)); m.col *= 1.0 - 0.13 * b.a; } }
     else if (id < 2.5) { m.col = hex(0xe3e4e7); m.rough = 0.2; vec2 f = p.xy - vec2(0, 10.3);
         if (n.z > 0.7) { ink(m, decal(D5, f, vec2(-1.1, 6.75), vec2(0.36))); ink(m, decal(D6, f, vec2(-1.28, -5.35), vec2(0.36)));
-            float l = length(f - vec2(-1.62, 6.75)); if (l < 0.1) { m.col = hex(0x2b7a32); m.emit = vec3(0.15, 1.6, 0.25); } } }
+            float l = length(f - vec2(-1.62, 6.75)); if (l < 0.1) { m.col = mix(hex(0x7a2b2b), hex(0x2b7a32), uPower); m.emit = mix(vec3(1.6, 0.1, 0.05), vec3(0.15, 1.6, 0.25), uPower); } } }
     else if (id < 3.5) { m.col = hex(0x0c0d10); m.rough = 0.3;
         // The blue light in the slit.
-        float e = abs(p.x - 0.02); m.emit = vec3(0.05, 0.42, 1.25) * smoothstep(0.12, 0.36, e) * smoothstep(17.8, 16.4, p.y) * smoothstep(5.2, 6.8, p.y) * 1.2; }
+        float e = abs(p.x - 0.02); m.emit = vec3(0.05, 0.42, 1.25) * smoothstep(0.12, 0.36, e) * smoothstep(17.8, 16.4, p.y) * smoothstep(5.2, 6.8, p.y) * 1.2 * uPower; }
     else { m.col = hex(0x9a9ca1); m.rough = 0.4; m.f0 = 0.08; }
 }
 `

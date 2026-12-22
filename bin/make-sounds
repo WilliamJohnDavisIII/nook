@@ -166,3 +166,86 @@ zip_ = film(.42, hump(.6), 330, 1300, 6000, 31, .3)
 save(folder / "strip.wav", add(zip_, level(air(.40, hump(.65), (900, 1900), (2200, 5600), 32)), 0, .35), .15)
 # All of it off, crumpling as it drops.
 save(folder / "crumple.wav", film(1.05, lambda t: (1 - t) ** 1.6 * (.55 + .45 * math.sin(t * 23) ** 2), 420, 700, 4400, 41, .12), .13)
+
+# --- the load show: lids, discs, cartridges and switches
+
+
+def tick(seconds, low, high, seed):
+    # One hard little edge against another.
+    return level(air(seconds, hump(.06), (low, low), (high, high * .6), seed))
+
+
+def ring(partials, decay, seconds):
+    # What a small hollow plastic thing does when it's knocked.
+    return [sum(a * math.exp(-i / RATE / (decay * f)) * math.sin(2 * math.pi * hz * i / RATE) for hz, a, f in partials)
+            * min(1.0, i / RATE / .0008) * min(1.0, (seconds - i / RATE) / .02) for i in range(int(RATE * seconds))]
+
+
+# A catch letting go, and the spring under it lifting the lid.
+lid = level(ring([(640, 1, .6), (1130, .5, .4), (2210, .25, .3)], .03, .16))
+add(lid, tick(.02, 1200, 6000, 21), 0, .7)
+add(lid, level(air(.42, hump(.25), (500, 900), (2200, 1300), 22)), .03, .22)
+add(lid, level(knock(170, .05, .2)), .43, .30)
+save(folder / "lidopen.wav", lid, .24)
+# Shut: the lid's own weight, then the catch.
+lid = level(knock(118, .06, .3))
+add(lid, level(ring([(420, 1, .8), (905, .5, .5), (1730, .25, .3)], .035, .2)), .0, .45)
+add(lid, tick(.02, 1400, 6500, 23), .028, .6)
+save(folder / "lidshut.wav", lid, .40)
+# A disc pressed onto its three little sprung balls.
+disc = tick(.014, 1500, 7000, 24)
+for at, gain in ((.011, .75), (.019, .6)):
+    add(disc, tick(.012, 1500, 7000, 25 + int(at * 1000)), at, gain)
+add(disc, level(ring([(1480, 1, 1), (2650, .6, .8), (4120, .3, .5)], .045, .22)), .01, .30)
+add(disc, level(knock(210, .03, .14)), .012, .35)
+save(folder / "spindle.wav", disc, .22)
+# The motor taking it up to speed, and the laser finding its place.
+count = int(RATE * 1.25)
+phase, whirr = 0.0, []
+wind = air(1.25, lambda t: min(1, t * 2.2) * (1 - t) ** .6, (300, 700), (700, 2600), 30)
+for i in range(count):
+    t = i / count
+    phase += 2 * math.pi * (46 + 210 * (1 - (1 - t) ** 2.4)) / RATE
+    whirr.append((math.sin(phase) + .4 * math.sin(2 * phase) + .2 * math.sin(5 * phase)) * min(1, t * 5) * (1 - t) ** .8)
+whirr = [s * .30 for s in level(whirr)]
+add(whirr, level(wind), 0, .75)
+for i, at in enumerate((.52, .565, .60, .74)):
+    add(whirr, level(ring([(310 + 40 * i, 1, 1), (930, .3, .5)], .018, .06)), at, .16)
+save(folder / "spinup.wav", whirr[:count], .13)
+# A cartridge's sides against the slot's.
+save(folder / "scrape.wav", add(level(air(.62, lambda t: hump(.35)(t) * (.7 + .3 * math.sin(t * 95)), (900, 700), (3000, 1900), 31)), tick(.012, 900, 4200, 32), .02, .5), .10)
+# A small one: snapped home between finger and thumb.
+click = tick(.016, 1300, 6800, 33)
+add(click, level(ring([(1240, 1, .8), (2380, .5, .5)], .022, .1)), 0, .5)
+add(click, tick(.016, 1000, 5200, 34), .034, .85)
+add(click, level(knock(190, .035, .16)), .034, .5)
+save(folder / "click.wav", click, .30)
+# Switched on.
+switch = tick(.012, 1100, 5600, 35)
+add(switch, level(knock(240, .02, .1)), .002, .5)
+add(switch, tick(.01, 1500, 6200, 36), .046, .45)
+save(folder / "switch.wav", switch, .22)
+
+
+def motor(seconds, low, high, grit, seed):
+    # A little motor and its gears, on and off again.
+    phase, out = 0.0, []
+    for i in range(int(RATE * seconds)):
+        t = i / (RATE * seconds)
+        shape = min(1, t * 9) * min(1, (1 - t) * 7)
+        phase += 2 * math.pi * (low + (high - low) * min(1, t * 5) * min(1, (1 - t) * 4)) / RATE
+        out.append(shape * (math.sin(phase) + .5 * math.sin(2 * phase + .4) + .35 * math.sin(3 * phase) + .22 * math.sin(7 * phase)))
+    out = [s * .5 for s in level(out)]
+    add(out, level(air(seconds, lambda t: min(1, t * 8) * min(1, (1 - t) * 6), (600, 600), (2800, 2800), seed)), 0, grit)
+    return out
+
+
+# A tray on its rack, out or in, and stopping.
+tray = motor(.86, 95, 168, .55, 40)
+add(tray, level(knock(150, .03, .1)), .0, .25)
+add(tray, tick(.016, 900, 4200, 41), .84, .4)
+save(folder / "tray.wav", tray, .15)
+# A slot taking the disc off you.
+pull = motor(.74, 120, 205, .7, 42)
+add(pull, tick(.014, 1200, 5000, 43), .02, .35)
+save(folder / "pull.wav", pull, .13)

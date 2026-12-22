@@ -4,8 +4,9 @@ import { sheet, text, logo } from '../art.js'
 // the right, the cartridge standing in it when V is 1.
 export default {
     min: [-14.3, 0, -10.9], max: [14.3, 13.2, 11.0], el: 27, fov: 15,
-    variants: { '': 1, '-empty': 0 },
+    variants: { '': 1 },
     spots: { slot: [2.6, 5.75, -3.1], slotLeft: [-2.9, 5.75, -3.1], slotRight: [8.1, 5.75, -3.1], lip: [2.6, 5.75, -2.2] },
+    show: { kind: 'cart', game: 'genesis', seat: [2.6, 8.55, -3.1], from: [2.6, 18.4, -3.1], face: -2.33, casts: true },
     decals: [
         sheet(176, 42, logo('Genesis_logo.svg', 0, 0, 176, 42)),
         sheet(120, 30, text(60, 24, 25, '16-BIT', { fill: '#eceef0', spacing: 2, more: 'stroke="#eceef0" stroke-width="0.8"' })),
@@ -69,7 +70,7 @@ vec2 map(vec3 p) {
         d = cut(d, max(min(vol, min(pow_, res)), 3.45 - p.y), 0.04);
         vec3 h = vec3(t.x + 1.7, p.y - 4.15, t.y + 0.05);
         float knob = box(h, vec3(0.54, 0.62, 0.62), 0.12); knob = cut(knob, length((h - vec3(0, 1.05, 0.0)).yz) - 0.62, 0.08); add(r, knob, 3.0);
-        vec3 o = vec3(t.x - 0.75, p.y - 4.15, t.y + 1.45);
+        vec3 o = vec3(t.x - mix(1.75, 0.75, uPower), p.y - 4.15, t.y + 1.45);
         float sw = box(o, vec3(0.62, 0.55, 0.45), 0.1); sw = cut(sw, length((o - vec3(0, 1.0, 0.0)).xy) - 0.58, 0.08); add(r, sw, 3.0);
         add(r, box(vec3(t.x - 1.3, p.y - 4.05, t.y - 1.35), vec3(0.97, 0.36, 0.4), 0.08) + 0.012 * sin(t.x * 20.0) * sin(t.y * 20.0), 4.0);
     }
@@ -117,12 +118,12 @@ void paint(float id, vec3 p, inout vec3 n, inout Mat m) {
                 m.col = hex(0x0c0c0f); m.rough = 0.12;
                 if (dome) ink(m, decal(D1, u, vec2(0.0, -3.3), vec2(3.9, 0.975)));
                 else if (ro < 8.75) { m.col = hex(0xa3201c); m.rough = 0.22; ink(m, decal(D2, u, vec2(0.0, -7.75), vec2(4.8, 0.8)));
-                    float l = length(u - vec2(0.0, -7.7)); if (l < 0.21) { m.col = hex(0x5a0b08); m.emit = vec3(2.4, 0.16, 0.08) * smoothstep(0.21, 0.05, l); } }
+                    float l = length(u - vec2(0.0, -7.7)); if (l < 0.21) { m.col = hex(0x5a0b08); m.emit = vec3(2.4, 0.16, 0.08) * smoothstep(0.21, 0.05, l) * uPower; } }
             }
             if (dome) ink(m, decal(D0, u, vec2(0.0, 0.05), vec2(9.6, 2.29)));
             else ink(m, decal(D3, u, vec2(0.0), vec2(18.2)));
         }
-    } else if (id < 3.5) { m.col = hex(0x1c1c1f); m.rough = 0.3; if (abs(p.x + 9.05) < 0.05 && p.z < 1.6) m.col = hex(0xb02a22); }
+    } else if (id < 3.5) { m.col = hex(0x1c1c1f); m.rough = 0.3; if (abs(p.x + mix(8.05, 9.05, uPower)) < 0.05 && p.z < 1.6) m.col = hex(0xb02a22); }
     else if (id < 4.5) { m.col = hex(0xe4e5e6); m.rough = 0.4; }
     else if (id < 5.5) { m.col = hex(0xc9b27c); m.metal = 1.0; m.rough = 0.3; }
     else if (id < 7.5) { m.col = hex(0x121214); m.rough = 0.5; }

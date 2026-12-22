@@ -678,25 +678,19 @@ QVariantList Library::peek(const QString &shelf, int limit) const {
     return result;
 }
 
-// The ones a game stands in, or that open for it, have a second picture without it.
-static bool hasOpenPicture(const QString &id) { return id == "nes" || id == "snes" || id == "n64" || id == "genesis"; }
-
 // Height over width of each console's picture, as art/consoles/render.mjs prints it.
-static double consoleRatio(const QString &id, bool open) {
+static double consoleRatio(const QString &id) {
     static const QHash<QString, double> ratios{
-        {"dreamcast", 0.7316}, {"genesis-empty", 0.4405}, {"genesis", 0.6033},
-        {"gba", 0.5761}, {"gbc", 1.6737}, {"gb", 1.6121}, {"gc", 1.0682},
-        {"n64-empty", 0.4698}, {"n64", 0.5700}, {"nds", 0.8628}, {"nes-empty", 0.5373},
-        {"nes", 0.5373}, {"ps1", 0.4240}, {"ps2", 1.6841}, {"psp", 0.4441},
-        {"snes-empty", 0.7069}, {"snes", 0.7892}, {"wii", 1.1628}};
-    return ratios.value(open && hasOpenPicture(id) ? id + "-empty" : id, 0.6);
+        {"dreamcast", 0.7316}, {"genesis", 0.6033}, {"gba", 0.5761}, {"gbc", 1.6737},
+        {"gb", 1.6121}, {"gc", 1.0682}, {"n64", 0.5700}, {"nds", 0.8628}, {"nes", 0.5373},
+        {"ps1", 0.4240}, {"ps2", 1.6841}, {"psp", 0.4441}, {"snes", 0.7892}, {"wii", 1.1628}};
+    return ratios.value(id, 0.6);
 }
 
 QString Library::consoleArt(const QString &id, const QString &kind) const {
     if (!systemById(id))
         return {};
-    const QString name = kind == "small" ? "small/" + id : kind == "open" && hasOpenPicture(id) ? id + "-empty" : id;
-    return "qrc:/consoles/" + name + ".png";
+    return "qrc:/consoles/" + (kind == "small" ? "small/" + id : id) + ".png";
 }
 
 QVariantMap Library::look(const QString &id) const {
@@ -715,7 +709,7 @@ QVariantMap Library::look(const QString &id) const {
             {"consoleWidth", consoleWidths.value(id, 200)},
             // How much of its width meets the shelf, for its shadow.
             {"footprint", footprints.value(id, 0.96)},
-            {"consoleRatio", consoleRatio(id, false)}, {"openRatio", consoleRatio(id, true)},
+            {"consoleRatio", consoleRatio(id)},
             {"holds", look.disc.isEmpty() ? "cart" : look.disc == "umd" ? "umd" : "disc"}};
 }
 

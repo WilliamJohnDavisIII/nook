@@ -1,9 +1,10 @@
 import { sheet, text, piece } from '../art.js'
 
-// 25.6 by 20.3 by 8.9 cm. V 0 is with the flap up, for a game to go in.
+// 25.6 by 20.3 by 8.9 cm. The flap's up when uLid is 1, for a game to go in.
 export default {
     min: [-13.1, 0, -10.6], max: [13.1, 14.2, 10.8], el: 20, fov: 15,
-    variants: { '': 1, '-empty': 0 },
+    show: { kind: 'cart', way: 'nes', game: 'nes', turn: { axis: [0, 1, 1], by: 180 }, from: [-2.8, 7.0, 21.5], slot: [-2.8, 7.0, 2.4], seat: [-2.8, 6.0, 2.4], late: 1, plane: [0, 1, 0, 7.9], frontLid: 1,
+        lid: { frames: 24, box: [[-10.9, 4.0, 5.2], [5.3, 14.2, 10.8]], mask: [0, 0, 1, 9.2] } },
     spots: { mouthTop: [-2.8, 8.15, 9.6], mouthBottom: [-2.8, 4.75, 9.6], mouthLeft: [-9.2, 6.4, 9.6], mouthRight: [3.6, 6.4, 9.6] },
     decals: [
         sheet(200, 50, piece('NES_logo.svg', [0.15, 0.13, 0.70, 0.33], 0, 2, 114, 25, '#c5262b', 'dark', 'xMinYMid meet') +
@@ -15,9 +16,9 @@ export default {
     glsl: `
 float lid(vec3 p) {
     // The flap: the front of the case and a little of its top, hinged at the back.
-    if (V < 0.5) { p.yz -= vec2(8.55, 6.4); p.yz = rot(1.42) * p.yz; p.yz += vec2(8.55, 6.4); }
+    p.yz -= vec2(8.55, 6.4); p.yz = rot(1.42 * uLid) * p.yz; p.yz += vec2(8.55, 6.4);
     float d = box(p - vec3(-2.8, 6.55, 8.35), vec3(7.75, 2.32, 1.75), 0.2);
-    if (V < 0.5) d = cut(d, box(p - vec3(-2.8, 5.9, 7.9), vec3(7.5, 2.65, 1.95), 0.1), 0.05);
+    d = cut(d, box(p - vec3(-2.8, 5.9, 7.9), vec3(7.5, 2.65, 1.95), 0.1), 0.05);
     d = cut(d, box(p - vec3(-2.8, 4.2, 10.2), vec3(2.6, 0.14, 0.4), 0.1), 0.05);
     return d;
 }
@@ -32,15 +33,13 @@ vec2 map(vec3 p) {
     up = cut(up, max(band, 9.98 - p.z), 0.04);
     float room = box(p - vec3(-2.8, 6.55, 8.4), vec3(7.82, 2.4, 1.86), 0.16);
     up = cut(up, room, 0.05);
-    float hold = box(p - vec3(-2.8, 6.45, 6.0), vec3(6.5, 1.72, 6.0), 0.12);
-    if (V < 0.5) up = cut(up, hold, 0.08);
+    float hold = box(p - vec3(-2.8, 6.45, 3.75), vec3(6.5, 1.72, 8.25), 0.12);
+    up = cut(up, hold, 0.08);
     add(r, up, 1.0);
-    add(r, lid(p) * (V < 0.5 ? 0.9 : 1.0), 2.0);
+    add(r, lid(p) * 0.9, 2.0);
     // The spring tray that takes the game down.
-    if (V < 0.5) {
-        add(r, box(p - vec3(-2.8, 5.0, 3.6), vec3(6.1, 0.12, 4.2), 0.06), 6.0);
-        add(r, box(p - vec3(-2.8, 6.45, -0.2), vec3(6.6, 1.8, 0.3), 0.05), 5.0);
-    }
+    add(r, box(p - vec3(-2.8, 5.0, 2.6), vec3(6.1, 0.12, 6.4), 0.06), 6.0);
+    add(r, box(p - vec3(-2.8, 6.45, -4.4), vec3(6.6, 1.8, 0.3), 0.05), 5.0);
     // Slats across the trough.
     float k = clamp(floor(p.z / 0.68 + 0.5), -9.0, 9.0);
     add(r, box(p - vec3(7.25, 8.6, k * 0.68 + 0.2), vec3(1.9, 0.24, 0.21), 0.07), 1.0);
@@ -57,7 +56,7 @@ vec2 map(vec3 p) {
     float panel = box2(p.xy - vec2(7.25, 2.35), vec2(1.95, 1.72), 0.05);
     low = cut(low, max(panel, -front - 0.75), 0.04);
     add(r, low, 3.0);
-    add(r, max(box2(vec2(abs(b.x) - 1.03, b.y), vec2(0.92, 0.5), 0.08), abs(front - 0.05) - 0.24) * 0.9, 4.0);
+    add(r, max(box2(vec2(abs(b.x) - 1.03, b.y), vec2(0.92, 0.5), 0.08), abs(front - 0.05 + (b.x < 0.0 ? 0.22 * uPower : 0.0)) - 0.24) * 0.9, 4.0);
     if (p.x > 4.0) {
         float face = max(panel + 0.05, abs(front + 0.38) - 0.34);
         for (int i = 0; i < 2; i++) {
@@ -82,9 +81,9 @@ void paint(float id, vec3 p, inout vec3 n, inout Mat m) {
     if (id < 1.5) m.col = hex(0xcfcdc8);
     else if (id < 2.5) {
         m.col = hex(0xcfcdc8);
-        vec3 q = p; if (V < 0.5) { q.yz -= vec2(8.55, 6.4); q.yz = rot(1.42) * q.yz; q.yz += vec2(8.55, 6.4); }
+        vec3 q = p; q.yz -= vec2(8.55, 6.4); q.yz = rot(1.42 * uLid) * q.yz; q.yz += vec2(8.55, 6.4);
         if (q.z > 9.9) ink(m, decal(D0, q.xy, vec2(-6.35, 5.35), vec2(7.6, 1.9)));
-    } else if (id < 3.5) { m.col = hex(0x7d7b7a); if (length(p.xy - vec2(-11.15, 2.75)) < 0.26) { m.col = hex(0x5a1010); m.emit = vec3(1.6, 0.10, 0.06) * smoothstep(0.24, 0.05, length(p.xy - vec2(-11.15, 2.75))); } }
+    } else if (id < 3.5) { m.col = hex(0x7d7b7a); if (length(p.xy - vec2(-11.15, 2.75)) < 0.26) { m.col = hex(0x5a1010); m.emit = vec3(1.6, 0.10, 0.06) * smoothstep(0.24, 0.05, length(p.xy - vec2(-11.15, 2.75))) * uPower; } }
     else if (id < 4.5) { m.col = hex(0x8b8988); m.rough = 0.38; ink(m, decal(D1, p.xy, vec2(-9.43, 2.5), vec2(1.6, 0.44))); ink(m, decal(D2, p.xy, vec2(-7.37, 2.5), vec2(1.6, 0.44))); }
     else if (id < 5.5) { m.col = hex(0x232225); m.rough = 0.4; if (p.y < 4.2) ink(m, decal(D3, p.xy, vec2(7.25, 3.6), vec2(2.6, 0.55))); }
     else if (id > 6.5) m.col = hex(0x4a494e);

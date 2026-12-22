@@ -6,11 +6,21 @@ layout(location=0) out vec4 outColour;
 uniform vec2 uRes;
 uniform uint uFrame;
 uniform vec3 uCam, uRight, uUp, uFwd, uMin, uMax;
-uniform vec2 uLens;
-uniform float V;
+uniform vec4 uPane;
+// Whether the game's in it: as the camera sees it, and as the light does.
+uniform vec2 uGame;
+// Switched on, and how far open whatever opens is, both 0 to 1.
+uniform float uPower, uLid, uPress;
+// 0 a picture, 1 what stands in front of a plane, 2 the light falling on a disc.
+uniform int uMode;
+uniform vec4 uPlane, uDisc;
+uniform vec3 uFace;
+// Which way the studio is, for a thing that turns in it.
+uniform mat3 uStudio;
 uniform sampler2D D0, D1, D2, D3, D4, D5, D6, D7;
 
 const float PI = 3.14159265;
+float V;
 uint seed;
 uint pcg() { uint s = seed; seed = seed * 747796405u + 2891336453u; uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
 float rnd() { return float(pcg()) / 4294967296.0; }
@@ -65,10 +75,10 @@ float march(vec3 o, vec3 d, int steps) { float t, far; if (!bounds(o, d, t, far)
 // ---- the studio: a big soft light up and to the left, a strip behind to pick
 // out the edges of the black ones, and a low card in front ----
 const int LIGHTS = 3;
-vec4 lightAt(int i) { return i == 0 ? vec4(normalize(vec3(-0.62, 0.95, 0.62)), 0.88) : i == 1 ? vec4(normalize(vec3(0.95, 0.42, -0.75)), 0.93) : vec4(normalize(vec3(0.75, 0.32, 1.0)), 0.95); }
+vec4 lightAt(int i) { vec4 l = i == 0 ? vec4(normalize(vec3(-0.62, 0.95, 0.62)), 0.88) : i == 1 ? vec4(normalize(vec3(0.95, 0.42, -0.75)), 0.93) : vec4(normalize(vec3(0.75, 0.32, 1.0)), 0.95); return vec4(l.xyz * uStudio, l.w); }
 vec3 lightColour(int i) { return i == 0 ? vec3(3.75, 3.62, 3.45) : i == 1 ? vec3(5.6, 6.0, 6.6) : vec3(0.95, 1.0, 1.1); }
 vec3 lightFrom(int i, vec3 d) { vec4 l = lightAt(i); return lightColour(i) * smoothstep(l.w, mix(l.w, 1.0, 0.35), dot(d, l.xyz)); }
-vec3 room(vec3 d) { float y = d.y; vec3 c = mix(vec3(0.20, 0.205, 0.22), vec3(0.40, 0.41, 0.44), smoothstep(-0.05, 0.9, y));
+vec3 room(vec3 d) { float y = (uStudio * d).y; vec3 c = mix(vec3(0.20, 0.205, 0.22), vec3(0.40, 0.41, 0.44), smoothstep(-0.05, 0.9, y));
     c = mix(c, vec3(0.075, 0.072, 0.07), smoothstep(0.02, -0.5, y)); return c * AMBIENT; }
 
 void basis(vec3 n, out vec3 t, out vec3 b) { t = normalize(abs(n.y) < 0.9 ? cross(n, vec3(0, 1, 0)) : cross(n, vec3(1, 0, 0))); b = cross(n, t); }
@@ -77,15 +87,24 @@ vec3 about(vec3 n, float c, float a) { vec3 t, b; basis(n, t, b); float s = sqrt
 vec4 trace(vec3 o, vec3 d) {
     vec3 thr = vec3(1), L = vec3(0); bool lights = true;
     for (int b = 0; b < 5; b++) {
+        V = b == 0 ? uGame.x : uGame.y;
         float t = march(o, d, b == 0 ? 260 : 120);
+        bool disc = false;
+        if (b == 0 && uMode == 1) { float s = (uPlane.w - dot(uPlane.xyz, o)) / dot(uPlane.xyz, d); return vec4(vec3(t > 0.0 && t < s ? 1.0 : 0.0), 1.0); }
+        if (b == 0 && uMode == 2) {
+            float s = dot(uFace, uDisc.xyz - o) / dot(uFace, d);
+            if (length(o + d * s - uDisc.xyz) > uDisc.w || (t > 0.0 && t < s)) return vec4(0);
+            t = s; disc = true;
+        }
         if (t < 0.0) {
             if (b == 0) return vec4(0);
             vec3 e = room(d); if (lights) for (int i = 0; i < LIGHTS; i++) e += lightFrom(i, d);
             L += min(thr * e, vec3(12.0)); break;
         }
-        vec3 p = o + d * t, n = normalAt(p);
-        Mat m = Mat(vec3(0.5), 0.45, 0.04, 0.0, vec3(0));
-        paint(map(p).y, p, n, m); n = normalize(n);
+        vec3 p = o + d * t, n = disc ? uFace : normalAt(p);
+        Mat m = Mat(vec3(disc ? 0.8 : 0.5), 0.45, 0.04, 0.0, vec3(0));
+        if (!disc) paint(map(p).y, p, n, m);
+        n = normalize(n);
         if (dot(n, d) > -0.02) n = normalize(n - d * (dot(n, d) + 0.02));
         L += thr * m.emit;
         float nv = clamp(-dot(n, d), 0.0, 1.0);
@@ -114,7 +133,7 @@ void main() {
     ivec2 px = ivec2(gl_FragCoord.xy);
     seed = uint(px.x) * 1973u + uint(px.y) * 9277u + uFrame * 26699u + 1u; pcg(); seed ^= uFrame * 2654435769u; pcg();
     vec2 j = vec2(rnd() + rnd(), rnd() + rnd()) * 0.75 - 0.25;   // a soft tent, so edges are smooth
-    vec2 s = ((gl_FragCoord.xy - 0.5 + j) / uRes * 2.0 - 1.0) * uLens;
+    vec2 s = uPane.xy + ((gl_FragCoord.xy - 0.5 + j) / uRes * 2.0 - 1.0) * uPane.zw;
     vec4 c = trace(uCam, normalize(uFwd + uRight * s.x + uUp * s.y));
     outColour = any(isnan(c)) || any(isinf(c)) ? vec4(0) : c;
 }

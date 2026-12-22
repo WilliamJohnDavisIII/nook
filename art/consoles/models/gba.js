@@ -4,7 +4,7 @@ import { hills, day } from '../scenes.js'
 // 14.5 by 8.2 by 2.45 cm, in indigo.
 export default {
     min: [-7.6, 0, -1.5], max: [7.6, 8.5, 1.9], el: 2, yaw: -16, fov: 9,
-    spots: { top: [0, 8.2, -0.6], topLeft: [-2.9, 8.2, -0.6], topRight: [2.9, 8.2, -0.6] },
+    show: { kind: 'cart', game: 'gba', spin: 180, seat: [0, 6.25, -0.66], from: [0, 11.6, -0.66], face: -0.25 },
     decals: [
         sheet(100, 12, piece('Game_Boy_Advance_logo.svg', [0, 0, 1, 1], 0, 0, 100, 12, '#d9dae2', 'light'), 1200),
         sheet(60, 40, hills(120, 80, day, 60), 1200),
@@ -46,9 +46,9 @@ void paint(float id, vec3 p, inout vec3 n, inout Mat m) {
     if (id < 1.5) { m.col = hex(0x5748a3); m.rough = 0.32; n += (vec3(noise(p * 30.0), noise(p * 30.0 + 7.0), noise(p * 30.0 + 13.0)) - 0.5) * 0.025;
         if (n.z > 0.7) { mould(D2, f, vec2(0, 3.62), vec2(1.7, 0.42), vec3(1, 0, 0), vec3(0, 1, 0), 0.4, n, m);
             mould(D3, f, vec2(-5.4, -1.05), vec2(1.0, 0.27), vec3(1, 0, 0), vec3(0, 1, 0), 0.4, n, m); mould(D4, f, vec2(-5.45, -1.77), vec2(1.0, 0.27), vec3(1, 0, 0), vec3(0, 1, 0), 0.4, n, m);
-            float l = length(f - vec2(4.75, 2.2)); if (l < 0.11) { m.col = hex(0x1d6b2c); m.emit = vec3(0.12, 1.7, 0.3); } } }
+            float l = length(f - vec2(4.75, 2.2)); if (l < 0.11) { m.col = mix(hex(0x1f3a26), hex(0x1d6b2c), uPower); m.emit = vec3(0.12, 1.7, 0.3) * uPower; } } }
     else if (id < 2.5) { m.col = hex(0x111116); m.rough = 0.07; vec2 b = f - vec2(0, 0.25); ink(m, decal(D0, b, vec2(0, -2.42), vec2(4.2, 0.5)));
-        vec2 s = b - vec2(0, 0.3); if (box2(s, vec2(3.06, 2.04), 0.02) < 0.0) { vec4 g = decal(D1, s, vec2(0), vec2(6.12, 4.08)); m.col = g.rgb * g.rgb * 0.3; m.emit = g.rgb * g.rgb * 0.62; } }
+        vec2 s = b - vec2(0, 0.3); if (box2(s, vec2(3.06, 2.04), 0.02) < 0.0) { vec4 g = decal(D1, s, vec2(0), vec2(6.12, 4.08)); m.col = mix(hex(0x3c423e) * 0.6, g.rgb * g.rgb * 0.3, uPower); m.emit = g.rgb * g.rgb * 0.62 * uPower; } }
     else if (id < 3.5) { m.col = hex(0xc9c9d2); m.rough = 0.3; }
     else if (id < 4.5) { m.col = hex(0xc4c4d2); m.rough = 0.24; }
     else { m.col = hex(0xc9c9d2); m.rough = 0.28; vec4 g = id < 5.5 ? decal(D5, f, vec2(6.12, 1.0), vec2(0.75)) : decal(D6, f, vec2(4.85, 0.55), vec2(0.75)); m.col = mix(m.col, hex(0x9292a0), g.a); }

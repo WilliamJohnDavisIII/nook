@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import QtQuick.Particles
 
 // Loading a game the way you would: the box comes forward, what's in it slides
@@ -31,13 +30,12 @@ Item {
     property real show: 0
     property real hop: 0
     property real out: 0
-    property real put: 0
-    property real travel: 0
-    property real enter: 0
-    property real lit: 0
     property real dim: 0
     property real over: 0
-    property real light: 0
+    // Once it's out of the box, everything else follows one clock, in milliseconds.
+    property real clock: 0
+    // Whether the pictures are in memory. Not while a game's running.
+    property bool loaded: false
 
     // The drawer should fade now.
     signal leaving()
@@ -53,31 +51,48 @@ Item {
     readonly property real shownShift: mix(boxShift, 40 * unit, near)
 
     readonly property var look: library.look(system)
-    readonly property bool cartridge: look.holds === "cart"
+    readonly property bool cartridge: stage.cartridge && stage.show.way !== "umd"
 
-    // How each console takes a game. behind: it goes down behind the top edge.
-    // slot: into an opening part way down the picture. front: laid flat and slid
-    // in under the raised flap, whose edge is top. lid: a disc laid flat on the
-    // round lid. edge: a disc turned on its side into an upright slit. Places are
-    // shares of the picture's width and height, measured off the 3D models by
-    // art/consoles/render.mjs.
-    readonly property var ways: ({
-        nes: { way: "front", x: 0.3905, y: 0.7236, top: 0.4947, size: 0.466, flat: 0.3 },
-        snes: { way: "slot", x: 0.5, y: 0.271, size: 0.628, rest: 0.35 },
-        n64: { way: "slot", x: 0.5, y: 0.1814, size: 0.41, rest: 0.36 },
-        gc: { way: "lid", x: 0.5, y: 0.2498, size: 0.5, flat: 0.436 },
-        wii: { way: "edge", x: 0.1828, y: 0.3629, size: 0.761, thin: 0.03 },
-        gb: { way: "behind", x: 0.47, size: 0.6 },
-        gbc: { way: "behind", x: 0.469, size: 0.69 },
-        gba: { way: "behind", x: 0.494, size: 0.39 },
-        nds: { way: "behind", x: 0.5, size: 0.21 },
-        genesis: { way: "slot", x: 0.587, y: 0.183, size: 0.355, rest: 0.42 },
-        dreamcast: { way: "lid", x: 0.5, y: 0.253, size: 0.59, flat: 0.524 },
-        ps1: { way: "lid", x: 0.5, y: 0.2236, size: 0.42, flat: 0.389 },
-        ps2: { way: "edge", x: 0.6745, y: 0.3551, size: 0.649, thin: 0.035 },
-        psp: { way: "behind", x: 0.5, size: 0.37 }
+    // When everything happens, in milliseconds from letting go. Cues are what's heard,
+    // and felt: how strongly, low and high, and for how long.
+    readonly property var plans: ({
+        cart: { flight: [120, 1150], enter: [1330, 2230], seat: 2170, power: 2820, leave: 3650, end: 4250,
+            cues: [[1370, "scrape", 0, 0.12, 260], [2170, "insert", 0.8, 0.45, 90]] },
+        small: { flight: [120, 1150], enter: [1330, 2230], seat: 2170, power: 2820, leave: 3650, end: 4250,
+            cues: [[1370, "scrape", 0, 0.12, 260], [2170, "click", 0.25, 0.5, 45]] },
+        lid: { open: [580, 1220], flight: [800, 1800], enter: [1850, 2430], seat: 2400, close: [2720, 3260], shut: 3230, power: 3660, leave: 4250, end: 4800,
+            cues: [[580, "lidopen", 0.1, 0.3, 40], [2400, "spindle", 0.25, 0.5, 45], [3230, "lidshut", 0.7, 0.35, 80], [3410, "spinup", 0, 0, 0]] },
+        nes: { open: [440, 980], flight: [420, 1440], enter: [1560, 2320], seat: 2660, press: [2500, 2680], close: [2940, 3380], shut: 3350, power: 3760, leave: 4390, end: 4990,
+            cues: [[440, "lidopen", 0.1, 0.3, 40], [1640, "scrape", 0, 0.14, 300], [2650, "insert", 0.8, 0.45, 90], [3350, "lidshut", 0.5, 0.35, 70]] },
+        nds: { flight: [120, 1150], enter: [1330, 2130], seat: 2080, open: [2360, 3560], power: 3640, leave: 4400, end: 5000,
+            cues: [[1360, "scrape", 0, 0.1, 200], [2080, "click", 0.25, 0.5, 45], [2900, "lidopen", 0.3, 0.25, 50], [3480, "click", 0.2, 0.4, 35]] },
+        umd: { open: [420, 720], flight: [360, 1390], enter: [1510, 2210], seat: 2180, close: [2490, 2730], shut: 2720, power: 3170, leave: 3940, end: 4540,
+            cues: [[420, "click", 0.1, 0.3, 30], [1560, "scrape", 0, 0.1, 200], [2180, "spindle", 0.2, 0.4, 40], [2720, "click", 0.4, 0.5, 50], [2890, "spinup", 0, 0, 0]] },
+        tray: { open: [420, 1300], flight: [860, 1840], enter: [1890, 2290], seat: 2270, close: [2540, 3420], shut: 3410, power: 3700, leave: 4370, end: 4950,
+            cues: [[420, "tray", 0.12, 0.05, 850], [2270, "spindle", 0.2, 0.45, 45], [2540, "tray", 0.12, 0.05, 850], [3410, "lidshut", 0.4, 0.25, 60], [3560, "spinup", 0, 0, 0]] },
+        slot: { flight: [120, 1200], enter: [1340, 2660], seat: 2600, power: 2720, leave: 3750, end: 4350,
+            cues: [[1400, "scrape", 0, 0.1, 160], [1900, "pull", 0.18, 0.08, 620], [2640, "spindle", 0.3, 0.45, 50], [2860, "spinup", 0, 0, 0]] }
     })
-    readonly property var way: ways[system] || ways.snes
+    readonly property var plan: plans[stage.show.way] || (stage.show.kind === "cart" ? stage.show.casts ? plans.cart : plans.small : plans[stage.show.kind])
+
+    function mix(a, b, t) { return a + (b - a) * t }
+    function span(when, from, to) { return Math.max(0, Math.min(1, (when - from) / (to - from))) }
+    function part(range) { return range ? span(clock, range[0], range[1]) : 0 }
+    function smooth(t) { return t * t * (3 - 2 * t) }
+    function smoother(t) { return t * t * t * (t * (t * 6 - 15) + 10) }
+    // A cartridge going home: down to the contacts, a push, and in.
+    function push(t) {
+        return t < 0.5 ? 0.80 * smooth(t / 0.5) : t < 0.84 ? 0.80 + 0.08 * smooth((t - 0.5) / 0.34) : 0.88 + 0.12 * Math.pow((t - 0.84) / 0.16, 2)
+    }
+    // A disc into a slot: by hand until it's taken from you, then steadily away.
+    function pull(t) {
+        return t < 0.34 ? 0.42 * smooth(t / 0.34) : t < 0.44 ? 0.42 + 0.01 * (t - 0.34) / 0.1 : 0.43 + 0.57 * smooth((t - 0.44) / 0.56)
+    }
+    // Something shoved and coming to rest.
+    function knock(at, size) {
+        const t = clock - at
+        return t < 0 || t > 420 ? 0 : size * Math.exp(-t / 90) * Math.sin(t / 26)
+    }
 
     function start(game, isSealed) {
         stopAll()
@@ -87,14 +102,15 @@ Item {
         hue = game.hue
         sealed = isSealed
         opened = false
-        out = 0; put = 0; travel = 0; enter = 0; lit = 0; dim = 0; over = 0; light = 0
+        out = 0; dim = 0; over = 0; clock = 0; turning = 0
+        loaded = true
         phase = "opening"
         opening.restart()
     }
 
     // Straight to the game.
     function skip() {
-        if (phase === "" || phase === "leaving")
+        if (phase === "" || away.running || clock >= plan.leave)
             return
         stopAll()
         phase = "leaving"
@@ -118,7 +134,8 @@ Item {
     function comeBack() {
         stopAll()
         phase = ""
-        out = 0; put = 0; travel = 0; enter = 0; lit = 0; dim = 0; over = 0
+        loaded = false
+        out = 0; dim = 0; over = 0; clock = 0
         rewrap()
         near = 0
         if (show > 0)
@@ -216,8 +233,7 @@ Item {
 
     function reach() {
         if (!held) {
-            phase = "going"
-            going.restart()
+            go()
             return
         }
         phase = "hold"
@@ -237,8 +253,42 @@ Item {
             return
         endHold()
         gamepad.stopRumble()
+        go()
+    }
+
+    function go() {
         phase = "going"
-        going.restart()
+        // The pictures have nearly always arrived by now. If not, it waits in your hand.
+        if (stage.ready)
+            going.restart()
+    }
+    Connections {
+        target: stage
+        function onReadyChanged() { if (stage.ready && ritual.phase === "going" && !going.running) going.restart() }
+    }
+
+    // What's heard and felt along the way.
+    property real heard: 0
+    onClockChanged: {
+        if (!going.running)
+            return
+        const was = heard
+        heard = clock
+        const passed = at => was < at && clock >= at
+        for (const [at, sound, low, high, length] of plan.cues) {
+            if (!passed(at))
+                continue
+            sounds.play(sound)
+            if (length > 0)
+                gamepad.rumble(low, high, length)
+        }
+        if (passed(plan.power)) {
+            sounds.play("switch")
+            gamepad.rumble(0, 0.4, 30)
+            // Switched on: there's no taking it back now.
+            phase = "leaving"
+        }
+        if (passed(plan.leave)) ritual.leaving()
     }
 
     // Breath through the pad, while it lasts.
@@ -249,12 +299,14 @@ Item {
         triggeredOnStart: true
         onTriggered: gamepad.rumble(0.1, 0.16 + Math.random() * 0.14, 160)
     }
-    NumberAnimation on light {
+    // The light runs round it as you turn it in your fingers.
+    NumberAnimation on turning {
         running: ritual.phase === "hold" && !ritual.cartridge
-        from: 0; to: 360
+        from: 0; to: 1
         duration: 5200
         loops: Animation.Infinite
     }
+    property real turning: 0
     states: State {
         name: "turned"
         when: ritual.phase === "hold" && !ritual.cartridge
@@ -285,23 +337,9 @@ Item {
 
     SequentialAnimation {
         id: going
-        ParallelAnimation {
-            NumberAnimation { target: ritual; property: "put"; to: 1; duration: 420; easing.type: Easing.OutCubic }
-            NumberAnimation { target: ritual; property: "travel"; to: 1; duration: 600; easing.type: Easing.InOutCubic }
-        }
-        NumberAnimation { target: ritual; property: "enter"; to: 1; duration: 300; easing.type: Easing.InQuad }
-        ScriptAction {
-            script: {
-                sounds.play("insert")
-                gamepad.rumble(0.8, 0.45, 90)
-                ritual.phase = "leaving"
-            }
-        }
-        NumberAnimation { target: ritual; property: "lit"; to: 1; duration: 260; easing.type: Easing.OutQuad }
-        ScriptAction { script: ritual.leaving() }
-        PauseAnimation { duration: 80 }
-        NumberAnimation { target: ritual; property: "dim"; to: 1; duration: 400; easing.type: Easing.InOutQuad }
-        ScriptAction { script: ritual.launch() }
+        ScriptAction { script: ritual.heard = 0 }
+        NumberAnimation { target: ritual; property: "clock"; from: 0; to: ritual.plan.end; duration: ritual.plan.end }
+        ScriptAction { script: { ritual.loaded = false; ritual.launch() } }
     }
 
     SequentialAnimation {
@@ -309,7 +347,7 @@ Item {
         NumberAnimation { target: ritual; property: "dim"; to: 1; duration: 200; easing.type: Easing.OutQuad }
         // Long enough for the drawer's own fade, and the music's.
         PauseAnimation { duration: 220 }
-        ScriptAction { script: ritual.launch() }
+        ScriptAction { script: { ritual.loaded = false; ritual.launch() } }
     }
 
     ParallelAnimation {
@@ -317,9 +355,13 @@ Item {
         ScriptAction { script: if (ritual.film) ritual.film.clear() }
         NumberAnimation { target: ritual.card; property: "filmShown"; to: 1; duration: 260 }
         NumberAnimation { target: ritual; property: "near"; to: 0; duration: 420; easing.type: Easing.InOutCubic }
-        NumberAnimation { target: ritual; properties: "out,travel,enter,lit"; to: 0; duration: 300; easing.type: Easing.InOutCubic }
-        NumberAnimation { target: ritual; properties: "put,over,dim"; to: 0; duration: 240 }
-        NumberAnimation { target: ritual; property: "show"; to: 0; duration: 420; easing.type: Easing.InOutCubic }
+        // Back the way it came, only quicker.
+        SequentialAnimation {
+            NumberAnimation { target: ritual; property: "clock"; to: 0; duration: Math.min(620, ritual.clock * 0.4); easing.type: Easing.InOutQuad }
+            NumberAnimation { target: ritual; property: "out"; to: 0; duration: 240; easing.type: Easing.InOutCubic }
+            NumberAnimation { target: ritual; property: "show"; to: 0; duration: 420; easing.type: Easing.InOutCubic }
+        }
+        NumberAnimation { target: ritual; properties: "over,dim"; to: 0; duration: 240 }
     }
     SequentialAnimation {
         id: settle
@@ -329,168 +371,68 @@ Item {
 
     // --- where everything is
 
-    function mix(a, b, t) { return a + (b - a) * t }
-
     readonly property real boxHeight: (card ? card.boxHeight : 300 * unit) * boxScale
     readonly property real boxWidth: (card ? card.frontShown + card.spineShown : 300 * unit) * boxScale
     readonly property real boxCentre: width / 2 - boxShift
-    readonly property real boxTop: floorY - boxHeight
-    readonly property real boxRight: boxCentre + boxWidth / 2
 
-    // In your hand.
-    readonly property real handWidth: cartridge
-        ? Math.min(boxWidth * 0.84, 190 * unit * thing.aspect)
-        : Math.min(boxHeight * 0.92, 300 * unit)
-    readonly property real handHeight: handWidth / thing.aspect
-    readonly property real insideX: cartridge ? boxCentre + (card ? card.spineShown : 0) * boxScale / 2 : boxRight - handWidth / 2
-    readonly property real insideY: cartridge ? boxTop + handHeight / 2 : floorY - boxHeight / 2
-    readonly property real handX: cartridge ? insideX : boxRight + handWidth / 2 + 14 * unit
-    readonly property real handY: cartridge ? boxTop - handHeight / 2 - 12 * unit : insideY
+    // It fades as one picture. Faded a piece at a time, whatever's inside a console
+    // would show through it.
+    opacity: 1 - (dim > 0 ? dim : smooth(span(clock, plan.leave + 80, plan.end - 60)))
+    layer.enabled: visible && opacity < 1
+    visible: (out > 0 || clock > 0) && opacity > 0
 
-    // The console, all of them about as tall as each other so each is worth looking at.
-    readonly property real consoleWidth: Math.min(440 * unit, 290 * unit / look.openRatio)
-    readonly property real consoleHeight: consoleWidth * look.openRatio
-    readonly property real consoleX: width / 2 + 300 * unit - consoleWidth / 2
-    readonly property real consoleY: floorY - consoleHeight
+    LoadStage {
+        id: stage
+        anchors.fill: parent
+        unit: ritual.unit
+        wanted: ritual.loaded
+        system: ritual.system
+        art: ritual.art
+        title: ritual.title
+        hue: ritual.hue
+        discKind: ritual.look.disc || "silver"
+        footprint: ritual.look.footprint
+        floorY: ritual.floorY
+        boxLeft: ritual.boxCentre - ritual.boxWidth / 2 + (stage.cartridge && ritual.card ? ritual.card.spineShown * ritual.boxScale : 0)
+        boxRight: ritual.boxCentre + ritual.boxWidth / 2
+        boxTop: ritual.floorY - ritual.boxHeight
+        boxBottom: ritual.floorY
 
-    // Over the console, and in it.
-    readonly property real fit: consoleWidth * way.size / handWidth
-    readonly property real fitHeight: handHeight * fit
-    readonly property real slotX: consoleX + consoleWidth * way.x
-    readonly property real overY: way.way === "behind" ? consoleY - fitHeight / 2 - 26 * unit
-                                : way.way === "slot" ? consoleY + consoleHeight * way.y - fitHeight / 2 - 60 * unit
-                                : way.way === "front" ? consoleY + consoleHeight * 1.02 - fitHeight * way.flat / 2
-                                : way.way === "lid" ? consoleY + consoleHeight * way.y - 120 * unit
-                                : consoleY + consoleHeight * way.y
-    readonly property real inY: way.way === "behind" ? consoleY + fitHeight / 2 + consoleHeight * 0.06
-                              : way.way === "slot" ? consoleY + consoleHeight * (way.y - way.rest) + fitHeight / 2
-                              : way.way === "front" ? consoleY + consoleHeight * way.y - fitHeight * way.flat / 2
-                              : consoleY + consoleHeight * way.y
-
-    opacity: 1 - dim
-    visible: out > 0 || put > 0
-
-    // A soft light behind the console as it comes on.
-    Canvas {
-        id: glow
-        anchors.centerIn: machine
-        width: 860 * ritual.unit
-        height: 620 * ritual.unit
-        opacity: ritual.lit * (theme.dark ? 0.5 : 0.36)
-        visible: opacity > 0
-        onPaint: {
-            const ctx = getContext("2d")
-            ctx.reset()
-            ctx.scale(1, height / width)
-            const c = width / 2
-            const light = ctx.createRadialGradient(c, c, 0, c, c, c)
-            const tint = Qt.color(theme.accent)
-            for (const [at, strength] of [[0, 1], [0.25, 0.72], [0.5, 0.32], [0.75, 0.08], [1, 0]])
-                light.addColorStop(at, Qt.rgba(tint.r, tint.g, tint.b, strength))
-            ctx.fillStyle = light
-            ctx.fillRect(0, 0, width, width)
+        out: ritual.out
+        put: ritual.smooth(ritual.span(ritual.clock, 0, 360))
+        flight: ritual.smoother(ritual.part(ritual.plan.flight))
+        enter: {
+            const t = ritual.part(ritual.plan.enter)
+            return ritual.plan === ritual.plans.nes ? ritual.smooth(t) : show.kind === "slot" ? ritual.pull(t) : stage.cartridge ? ritual.push(t) : t * t * (1.9 - 0.9 * t)
         }
-        onWidthChanged: requestPaint()
-        Connections { target: theme; function onChanged() { glow.requestPaint() } }
-    }
+        press: Math.pow(ritual.part(ritual.plan.press), 1.7)
+        lid: {
+            const p = ritual.plan
+            if (!p.open)
+                return 0
+            const open = ritual.part(p.open), close = ritual.part(p.close)
+            // Some have their coming and going in their pictures already.
+            if (stage.show.lid && stage.show.lid.eased)
+                return open * (1 - close)
+            // Up on its spring, over a touch and back; down gently, and then it falls.
+            const up = 1 - Math.pow(1 - open, 3) * Math.cos(open * 4.2)
+            return Math.min(1, up) * (1 - (0.35 * close + 0.65 * close * close * close))
+        }
+        shut: !!ritual.plan.shut && ritual.clock >= ritual.plan.shut
+        pressed: !!ritual.plan.open && ritual.clock > ritual.plan.open[0] - 170 && ritual.clock < ritual.plan.open[0]
+        lit: ritual.span(ritual.clock, ritual.plan.power, ritual.plan.power + 90)
+        glowing: ritual.smooth(ritual.span(ritual.clock, ritual.plan.power, ritual.plan.power + 500))
+        jolt: ritual.knock(ritual.plan.seat, stage.cartridge && show.casts ? 1 : ritual.plan.press ? 0.6 : 0.25) + (ritual.plan.shut ? ritual.knock(ritual.plan.shut, 0.6) : 0) + ritual.knock(ritual.plan.power, 0.18)
+        spin: ritual.turning + (ritual.plan.shut && !stage.show.discU ? 0.06 * ritual.smooth(ritual.span(ritual.clock, ritual.plan.seat - 60, ritual.plan.seat + 420)) : 0)
+        over: ritual.over
 
-    Rectangle {
-        anchors.horizontalCenter: machine.horizontalCenter
-        y: ritual.floorY - height / 2
-        width: machine.width * ritual.look.footprint
-        height: 18 * ritual.unit
-        radius: height / 2
-        color: "black"
-        opacity: ritual.put * (theme.dark ? 0.6 : 0.28)
-        layer.enabled: true
-        layer.effect: MultiEffect { blurEnabled: true; blur: 0.7; blurMax: 20 }
-    }
-
-    Image {
-        id: machine
-        z: ritual.way.way === "behind" ? 2 : 0
-        x: ritual.consoleX
-        y: ritual.consoleY + (1 - ritual.put) * 34 * ritual.unit
-        width: ritual.consoleWidth
-        height: ritual.consoleHeight
-        opacity: ritual.put
-        source: library.consoleArt(ritual.system, "open")
-        sourceSize: Qt.size(Math.ceil(width * 2), Math.ceil(height * 2))
-        smooth: true
-        mipmap: true
-        // The nudge of something going home.
-        transform: Translate { y: ritual.lit > 0 && ritual.lit < 1 ? Math.sin(ritual.lit * Math.PI) * 4 * ritual.unit : 0 }
-    }
-
-    // What comes out of the box. Cut off where the box hides it, then where the
-    // console does.
-    Item {
-        id: view
-        z: 1
-        clip: true
-        readonly property bool boxed: ritual.travel === 0
-        x: boxed && !ritual.cartridge ? ritual.boxRight - ritual.unit : 0
-        y: ritual.way.way === "front" && ritual.travel === 1 ? ritual.consoleY + ritual.consoleHeight * ritual.way.top : 0
-        width: ritual.width - x
-        height: boxed && ritual.cartridge ? ritual.boxTop + 3 * ritual.unit
-              : ritual.way.way === "slot" && ritual.travel === 1 ? ritual.consoleY + ritual.consoleHeight * ritual.way.y
-              : ritual.height - y
-
-        Item {
-            id: thing
-            readonly property real aspect: ritual.cartridge ? cart.aspect : 1
-            readonly property real blow: ritual.phase === "hold" && ritual.cartridge ? 1 : 0
-            readonly property real along: ritual.travel
-            readonly property real centreX: along > 0 ? ritual.mix(ritual.handX, ritual.slotX, along)
-                                                      : ritual.mix(ritual.insideX, ritual.handX, ritual.out)
-            readonly property real centreY: along > 0
-                ? ritual.mix(ritual.mix(ritual.handY, ritual.overY, along) - Math.sin(along * Math.PI) * 46 * ritual.unit,
-                             ritual.inY, ritual.enter)
-                : ritual.mix(ritual.insideY, ritual.handY, ritual.out)
-            readonly property real sideways: ritual.way.way === "edge" ? ritual.mix(1, ritual.way.thin / ritual.way.size, ritual.enter) : 1
-            readonly property real flat: ritual.way.way === "lid" ? ritual.mix(1, ritual.way.flat, Math.max(ritual.enter, (along - 0.5) * 0.8))
-                                       : ritual.way.way === "front" ? ritual.mix(1, ritual.way.flat, Math.max(0, along * 1.6 - 0.6)) : 1
-
-            width: ritual.handWidth
-            height: ritual.handHeight
-            x: centreX - width / 2 - view.x
-            y: centreY - height / 2 - view.y
-            scale: ritual.mix(1, ritual.fit, along)
-            rotation: ritual.cartridge ? Math.sin(along * Math.PI) * 7 + shiver : 0
-            // A disc is gone once it's in: the slit takes it, or the lid closes.
-            opacity: ritual.cartridge || ritual.way.way === "behind" ? 1 : 1 - ritual.lit
-            transform: Scale { origin.x: thing.width / 2; origin.y: thing.height / 2; xScale: thing.sideways; yScale: thing.flat }
-
-            property real shiver: 0
-            SequentialAnimation on shiver {
-                running: thing.blow > 0
-                loops: Animation.Infinite
-                NumberAnimation { to: 1.1; duration: 70 }
-                NumberAnimation { to: -0.9; duration: 90 }
-                NumberAnimation { to: 0; duration: 60 }
-                onStopped: thing.shiver = 0
-            }
-
-            Cartridge {
-                id: cart
-                anchors.fill: parent
-                visible: ritual.cartridge
-                system: ritual.system
-                art: ritual.art
-                title: ritual.title
-                hue: ritual.hue
-                // Going in at the front, they're on the far side.
-                contacts: ritual.way.way === "front" ? Math.max(0, 1 - thing.along * 2) : 1
-            }
-            PrintedDisc {
-                anchors.fill: parent
-                visible: !ritual.cartridge
-                kind: ritual.look.disc || "silver"
-                art: ritual.art
-                hue: ritual.hue
-                over: ritual.over
-                light: ritual.light
-            }
+        SequentialAnimation on shiver {
+            running: ritual.phase === "hold" && ritual.cartridge
+            loops: Animation.Infinite
+            NumberAnimation { to: 1.1; duration: 70 }
+            NumberAnimation { to: -0.9; duration: 90 }
+            NumberAnimation { to: 0; duration: 60 }
+            onStopped: stage.shiver = 0
         }
     }
 
@@ -509,9 +451,9 @@ Item {
     }
     Emitter {
         system: dust
-        x: ritual.handX - ritual.handWidth * 0.38
-        y: ritual.handY + ritual.handHeight * 0.46
-        width: ritual.handWidth * 0.76
+        x: stage.handX - stage.handWidth * 0.38
+        y: stage.handY + stage.handHeight * 0.46
+        width: stage.handWidth * 0.76
         height: 4 * ritual.unit
         enabled: ritual.phase === "hold" && ritual.cartridge
         emitRate: 120

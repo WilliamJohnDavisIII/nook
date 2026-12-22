@@ -2,4 +2,4 @@
 /pkgbuild/pkg/
 /pkgbuild/src/
 *.pkg.tar.*
-/art/consoles/node_modules/
+/art/consoles/node_modules

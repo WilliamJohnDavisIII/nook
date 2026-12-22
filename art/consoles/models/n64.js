@@ -12,8 +12,9 @@ export const cube = (x, y, w) => `<g transform="translate(${x} ${y}) scale(${w /
 // 26 by 19 by 7.3 cm. A game in it when V is 1.
 export default {
     min: [-13.4, 0, -9.9], max: [13.4, 12.6, 11.2], el: 22, fov: 15,
-    variants: { '': 1, '-empty': 0 },
+    variants: { '': 1 },
     spots: { slot: [0, 6.7, -3.0], slotLeft: [-5.8, 6.7, -3.0], slotRight: [5.8, 6.7, -3.0], lip: [0, 6.4, -1.85] },
+    show: { kind: 'cart', game: 'n64', seat: [0, 7.6, -3.0], from: [0, 17.4, -3.0], face: -2.06, casts: true },
     decals: [
         sheet(100, 76, text(42, 21, 14, 'NINTENDO', { fill: '#dedde2' }) + text(88, 16, 10, '64', { fill: '#dedde2' }) + cube(29, 30, 42), 1000),
         badge(),
@@ -72,7 +73,7 @@ vec2 map(vec3 p) {
     vec2 c = vec2(abs(q.x) - 0.2, q.y + 0.02); c.x = abs(q.x) < 0.2 ? abs(q.x) : abs(q.x) - 0.4;
     add(r, max(length(c) - 0.13, abs(p.z - fz + 0.3) - 0.2), 4.0);
     // The switches.
-    vec3 s = p - vec3(sx * 8.7, top(vec2(8.7, 3.4)) + 0.02, 3.4 + (sx < 0.0 ? 0.3 : 0.0));
+    vec3 s = p - vec3(sx * 8.7, top(vec2(8.7, 3.4)) + 0.02, 3.4 + (sx < 0.0 ? mix(0.62, -0.42, uPower) : 0.0));
     float knob = box(s, vec3(0.72, 0.42, sx < 0.0 ? 0.85 : 1.15), 0.34);
     if (sx < 0.0) knob = cut(knob, abs(s.z) - 0.05 + max(0.2 - s.y, 0.0), 0.06);
     add(r, knob, 5.0);
@@ -100,7 +101,9 @@ void paint(float id, vec3 p, inout vec3 n, inout Mat m) {
             float a = decal(D1, vec2(p.x, -p.z), c, z).a, b = decal(D1, vec2(p.x + e, -p.z), c, z).a, g = decal(D1, vec2(p.x, -p.z + e), c, z).a;
             n += vec3(a - b, 0.0, g - a) * 0.5; m.col *= 1.0 + 0.35 * a;
             ink(m, decal(D2, vec2(p.x, -p.z), vec2(-8.7, -5.45), vec2(1.7, 0.45))); ink(m, decal(D3, vec2(p.x, -p.z), vec2(8.7, -5.45), vec2(1.7, 0.45))); }
-        if (p.y < 1.7) m.col = hex(0x3b3a40); }
+        if (p.y < 1.7) m.col = hex(0x3b3a40);
+        // The red light, under the badge.
+        if (p.z > 7.0 && box2(p.xy - vec2(0, 1.02), vec2(0.36, 0.12), 0.12) < 0.0) { m.col = hex(0x4a1214); m.rough = 0.2; m.emit = vec3(2.2, 0.10, 0.06) * uPower; } }
     else if (id < 2.5) { m.col = hex(0x131316); m.rough = 0.16; ink(m, decal(D0, p.xy, vec2(0, 3.05), vec2(4.2, 3.19))); }
     else if (id < 3.5) { m.col = hex(0xa9a8ae); }
     else if (id < 4.5) m.col = hex(0x35343a);

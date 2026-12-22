@@ -6,6 +6,8 @@ const blue = '#33347f'
 export default {
     min: [-4.7, 0, -1.8], max: [4.7, 15, 2.1], el: 1.5, yaw: -22, fov: 9, long: 'height',
     spots: { top: [0, 14.8, -0.8] },
+    // The game goes down behind the back, label away from you.
+    show: { kind: 'cart', game: 'gb', spin: 180, seat: [0, 11.4, -0.75], from: [0, 19.4, -0.75], face: -0.35 },
     decals: [
         sheet(76, 60, '<path d="M3 5.2H19M57.5 5.2H73" stroke="#8a2358" stroke-width=".9"/><path d="M3 7.2H19M57.5 7.2H73" stroke="#33347f" stroke-width=".9"/>' +
             text(38.2, 7, 2.15, 'DOT MATRIX WITH STEREO SOUND', { fill: '#d5d3da', weight: 400, spacing: 0.02 }) + text(7.4, 30, 2.6, 'BATTERY', { fill: '#d5d3da', weight: 400 }), 1800),
@@ -46,8 +48,8 @@ void paint(float id, vec3 p, inout vec3 n, inout Mat m) {
     if (id < 1.5) { m.col = hex(0xc6c2ba); m.rough = 0.42; n += (vec3(noise(p * 30.0), noise(p * 30.0 + 7.0), noise(p * 30.0 + 13.0)) - 0.5) * 0.05;
         if (n.z > 0.7) { ink(m, decal(D2, f, vec2(-0.75, -0.62), vec2(6.0, 0.9))); ink(m, decal(D3, f, vec2(0, -4.0), vec2(9.0, 5.0))); mould(D4, f, vec2(-2.9, 6.98), vec2(1.7, 0.36), vec3(1, 0, 0), vec3(0, 1, 0), 0.35, n, m); } }
     else if (id < 2.5) { m.col = hex(0x77747f); m.rough = 0.12; vec2 b = f - vec2(0, 2.95); ink(m, decal(D0, b, vec2(0), vec2(7.6, 6.0)));
-        vec2 s = b - vec2(0.05, -0.2); if (box2(s, vec2(2.35, 2.15), 0.02) < 0.0) { vec4 g = decal(D1, s, vec2(0), vec2(4.7, 4.3)); m.col = g.rgb * g.rgb * 0.55; m.emit = g.rgb * g.rgb * 0.34; }
-        float l = length(b - vec2(-3.05, 0.85)); if (l < 0.15) { m.col = hex(0x7a1010); m.emit = vec3(1.8, 0.08, 0.05) * smoothstep(0.15, 0.06, l); } }
+        vec2 s = b - vec2(0.05, -0.2); if (box2(s, vec2(2.35, 2.15), 0.02) < 0.0) { vec4 g = decal(D1, s, vec2(0), vec2(4.7, 4.3)); m.col = mix(hex(0x8b9159) * 0.75, g.rgb * g.rgb * 0.55, uPower); m.emit = g.rgb * g.rgb * 0.34 * uPower; }
+        float l = length(b - vec2(-3.05, 0.85)); if (l < 0.15) { m.col = mix(hex(0x3a0d0f), hex(0x7a1010), uPower); m.emit = vec3(1.8, 0.08, 0.05) * smoothstep(0.15, 0.06, l) * uPower; } }
     else if (id < 3.5) { m.col = hex(0x1b1b1f); m.rough = 0.34; }
     else if (id < 4.5) { m.col = hex(0x9c1f5c); m.rough = 0.22; }
     else { m.col = hex(0x8d8a90); m.rough = 0.5; }

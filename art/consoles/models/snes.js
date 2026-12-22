@@ -3,8 +3,9 @@ import { sheet, text, logo, badge } from '../art.js'
 // 20 by 24.2 by 7.2 cm. The slot is open, with a game in it when V is 1.
 export default {
     min: [-10.3, 0, -12.4], max: [10.3, 12.6, 12.6], el: 22, fov: 15,
-    variants: { '': 1, '-empty': 0 },
+    variants: { '': 1 },
     spots: { slot: [0, 6.95, -1.0], slotLeft: [-6.8, 6.95, -1.0], slotRight: [6.8, 6.95, -1.0], lip: [0, 6.74, 0.12] },
+    show: { kind: 'cart', game: 'snes', seat: [0, 7.9, -1.0], from: [0, 17.2, -1.0], face: -0.07, casts: true },
     decals: [
         sheet(130, 40, logo('SNES_logo.svg', 0, 0, 130, 36, '#8b8991')),
         sheet(100, 24, text(50, 18, 17, 'POWER', { italic: true, fill: '#cfc4f2', weight: 400, spacing: 1 }), 600),
@@ -66,7 +67,7 @@ vec2 map(vec3 p) {
     plug = cut(plug, max(abs(q.x - 0.24) - 0.045, 11.1 - p.z), 0.02);
     add(r, plug, 4.0);
     // Sliders.
-    vec3 s = vec3(p.x - sx * 4.15, p.y - deck(4.35) - 0.28, p.z - 4.35); s.yz = rot(-0.06) * s.yz;
+    vec3 s = vec3(p.x - sx * 4.15, p.y - deck(4.35) - 0.28, p.z - 4.35 - (sx < 0.0 ? 0.55 * (1.0 - uPower) : 0.0)); s.yz = rot(-0.06) * s.yz;
     float slide = box(s, vec3(2.72, 0.42, 0.86), 0.13);
     slide = cut(slide, length((s - vec3(0, 1.62, -0.05)) * vec3(0.42, 1.0, 1.0)) - 1.33, 0.2);
     add(r, slide * 0.9, 2.0);
@@ -87,6 +88,7 @@ void paint(float id, vec3 p, inout vec3 n, inout Mat m) {
         m.col = hex(0xc9c7cc); m.rough = 0.44 + 0.06 * noise(p * 9.0);
         n += (vec3(noise(p * 26.0), noise(p * 26.0 + 7.0), noise(p * 26.0 + 13.0)) - 0.5) * 0.035;
         float dz = deck(p.z);
+        if (length(p - vec3(-8.6, 2.05, 11.95)) < 0.17) { m.col = hex(0x4a1512); m.emit = vec3(1.5, 0.07, 0.04) * uPower; }
         if (abs(p.x) < 1.5 && abs(p.z - 6.0) < 2.3 && n.y > 0.5) { m.col = hex(0x9b999f); m.rough = 0.36; ink(m, decal(D3, vec2(p.x, -p.z), vec2(0, -7.6), vec2(2.2, 0.62))); }
         if (n.y > 0.4 && p.z > 1.1 && p.z < 3.3) ink(m, decal(D0, vec2(p.x, -p.z), vec2(-4.6, -1.95), vec2(4.6, 1.42)));
         if (p.y > 5.0 && p.z < -5.5) { vec2 c = vec2(6.8, 9.6), z = vec2(4.0, 1.04); float e = 0.03;
@@ -94,7 +96,7 @@ void paint(float id, vec3 p, inout vec3 n, inout Mat m) {
             n += vec3(a - b, 0.0, g - a) * 0.35; m.col *= 1.0 - 0.10 * a; }
     } else if (id < 2.5) {
         m.col = hex(0x5a3fb0); m.rough = 0.3;
-        ink(m, p.x < 0.0 ? decal(D1, vec2(p.x, -p.z), vec2(-4.15, -4.45), vec2(2.7, 0.65)) : decal(D2, vec2(p.x, -p.z), vec2(4.15, -4.45), vec2(2.7, 0.65)));
+        ink(m, p.x < 0.0 ? decal(D1, vec2(p.x, -p.z), vec2(-4.15, -4.45 - 0.55 * (1.0 - uPower)), vec2(2.7, 0.65)) : decal(D2, vec2(p.x, -p.z), vec2(4.15, -4.45), vec2(2.7, 0.65)));
     } else if (id < 4.5) { m.col = hex(0x8d8b91); m.rough = 0.4; }
     else if (id < 5.5) {
         m.col = hex(0xa3a1a6); m.rough = 0.42;

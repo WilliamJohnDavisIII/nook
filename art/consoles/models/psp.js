@@ -4,7 +4,7 @@ const line = 'fill="none" stroke="#c9cad2" stroke-width="2.4"'
 // 17 by 7.4 by 2.3 cm.
 export default {
     min: [-8.8, 0, -1.4], max: [8.8, 7.7, 1.9], el: 2, yaw: -14, fov: 9, exposure: 1.2,
-    spots: { top: [0, 7.4, -0.5] },
+    show: { kind: 'cart', way: 'umd', game: 'umd', spin: 180, low: [-8.8, 0, -3.4], seat: [0, 3.75, -0.66], from: [0, 11.9, -0.66], face: -0.4, frontLid: 1, lid: { frames: 18, ease: 1 } },
     decals: [
         sheet(170, 74, piece('PlayStation_logo.svg', [0, 0, 0.93, 1], 19, 6.5, 6.4, 5, '#b9bac3') + logo('Sony_logo.svg', 139, 9.5, 15, 3, '#c9cad2') +
             piece('PSP_Logo.svg', [0, 0, 0.945, 0.56], 77, 67.1, 14, 3.4, '#c9cad2') + text(146, 58, 2.1, 'POWER', { fill: '#6fd08b', weight: 400 }) + text(146, 63, 2.1, 'HOLD', { fill: '#b9bac3', weight: 400 }) +
@@ -25,7 +25,14 @@ vec2 map(vec3 p) {
     // A straight middle with a round end each side.
     float plan = smin(box2(f, vec2(5.0, 3.7), 0.4), length(vec2(ax - 4.35, f.y * 0.985)) - 4.15, 0.7); plan = max(plan, abs(f.y) - 3.7);
     plan = smax(plan, abs(f.y) - 3.68, 0.35);
-    add(r, ext(plan, p.z + 0.35, 0.72, 0.3), 1.0);          // back
+    // The back, and the door in it, hinged along the bottom.
+    float back = ext(plan, p.z + 0.35, 0.72, 0.3);
+    add(r, cut(back, box(p - vec3(0, 4.6, -1.0), vec3(3.5, 4.0, 0.72), 0.08), 0.04), 1.0);
+    vec3 l = p - vec3(0, 0.62, -0.55); l.yz = rot(0.3 * uLid) * l.yz; l += vec3(0, 0.62, -0.55);
+    vec2 lf = l.xy - vec2(0, 3.7);
+    float door = smax(ext(max(box2(lf, vec2(5.0, 3.7), 0.4), abs(lf.y) - 3.7), l.z + 0.35, 0.72, 0.3), box(l - vec3(0, 4.6, -1.0), vec3(3.46, 3.96, 0.68), 0.08), 0.03);
+    door = cut(door, box(l - vec3(0, 3.9, -0.5), vec3(3.3, 4.2, 0.36), 0.05), 0.04);
+    add(r, door * 0.95, 1.0);
     add(r, ext(plan - 0.045, p.z - 0.33, 0.30, 0.13), 2.0);  // silver band
     float face = ext(plan + 0.05, p.z - 0.66, 0.36, 0.17);
     face = cut(face, max(box2(f - vec2(0, 0.42), vec2(4.88, 2.82), 0.08), 1.0 - p.z), 0.02);
@@ -53,8 +60,8 @@ void paint(float id, vec3 p, inout vec3 n, inout Mat m) {
     if (id < 1.5) return;
     if (id < 2.5) { m.col = hex(0xc6c8ce); m.metal = 1.0; m.rough = 0.24; }
     else if (id < 3.5) { m.col = hex(0x0f0f13); m.rough = 0.09; m.f0 = 0.05; if (n.z > 0.8) ink(m, decal(D0, f, vec2(0), vec2(17.0, 7.4)));
-        float l = length(f - vec2(6.6, -2.02)); if (l < 0.07) { m.emit = vec3(0.12, 1.8, 0.35); } }
-    else if (id < 4.5) { m.col = hex(0x0b0b0e); m.rough = 0.06; vec2 s = f - vec2(0, 0.42); if (box2(s, vec2(4.76, 2.68), 0.01) < 0.0) { vec4 c = decal(D1, s, vec2(0), vec2(9.52, 5.36)); m.col = c.rgb * c.rgb * 0.2; m.emit = c.rgb * c.rgb * 0.62; } }
+        float l = length(f - vec2(6.6, -2.02)); if (l < 0.07) { m.emit = vec3(0.12, 1.8, 0.35) * uPower; } }
+    else if (id < 4.5) { m.col = hex(0x0b0b0e); m.rough = 0.06; vec2 s = f - vec2(0, 0.42); if (box2(s, vec2(4.76, 2.68), 0.01) < 0.0) { vec4 c = decal(D1, s, vec2(0), vec2(9.52, 5.36)); m.col = mix(hex(0x0b0b0e), c.rgb * c.rgb * 0.2, uPower); m.emit = c.rgb * c.rgb * 0.62 * uPower; } }
     else if (id < 8.5) { m.col = hex(0x1d1d22); m.rough = 0.16; vec4 c = id < 5.5 ? decal(D2, g, vec2(0, 0.95), vec2(0.74)) : id < 6.5 ? decal(D3, g, vec2(0.95, 0), vec2(0.74)) : id < 7.5 ? decal(D4, g, vec2(0, -0.95), vec2(0.74)) : decal(D5, g, vec2(-0.95, 0), vec2(0.74)); ink(m, c); }
     else if (id < 12.5) { m.col = hex(0x1d1d22); m.rough = 0.16; vec2 h = id < 9.5 ? g - vec2(0, 0.86) : id < 10.5 ? (g - vec2(0.86, 0)).yx : id < 11.5 ? -(g + vec2(0, 0.86)) : -(g + vec2(0.86, 0)).yx; ink(m, decal(D6, h, vec2(0, -0.02), vec2(0.5))); }
     else if (id < 13.5) { m.col = hex(0x232328); m.rough = 0.5; vec2 a = f - vec2(-6.35, -1.75); n += vec3(sin(a.x * 60.0), sin(a.y * 60.0), 0.0) * 0.25; }
