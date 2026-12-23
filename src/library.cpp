@@ -608,8 +608,9 @@ void Library::setShelf(const QString &shelf) {
 
 QString Library::shelfAfter(int delta) const {
     const QStringList order = shelfOrder();
-    const int to = order.indexOf(m_shelf) + delta;
-    return order.indexOf(m_shelf) < 0 || to < 0 || to >= order.size() ? QString() : order[to];
+    const int at = order.indexOf(m_shelf), count = int(order.size());
+    // Round and round: past the last one is the first.
+    return at < 0 || count < 2 ? QString() : order[((at + delta) % count + count) % count];
 }
 
 QString Library::familyShelfAfter(int delta) const {
@@ -625,8 +626,8 @@ QString Library::familyShelfAfter(int delta) const {
     for (int i = 0; i < firsts.size(); ++i)
         if (familyOf(firsts[i]) == familyOf(m_shelf))
             at = i;
-    const int to = at + delta;
-    return at < 0 || to < 0 || to >= firsts.size() ? QString() : firsts[to];
+    const int count = int(firsts.size());
+    return at < 0 || count < 2 ? QString() : firsts[((at + delta) % count + count) % count];
 }
 
 bool Library::stepShelf(int delta) {
@@ -676,6 +677,24 @@ QVariantList Library::peek(const QString &shelf, int limit) const {
                               {"system", game.system}};
     }
     return result;
+}
+
+QVariantMap Library::glimpse(const QString &shelf, const QString &path, int beside) const {
+    const QList<int> games = gamesOn(shelf);
+    int at = 0;
+    for (int i = 0; i < games.size(); ++i)
+        if (m_all[games[i]].path == path)
+            at = i;
+    QVariantList near;
+    const int first = std::max(0, at - beside), last = std::min(int(games.size()) - 1, at + beside);
+    for (int i = first; i <= last; ++i) {
+        const Game &game = m_all[games[i]];
+        const auto *system = systemById(game.system);
+        near << QVariantMap{{"title", game.title}, {"system", game.system}, {"systemLabel", system ? system->label : QString()},
+                            {"path", game.path}, {"art", game.art}, {"lastPlayed", game.lastPlayed}, {"hue", hueFor(game.title)},
+                            {"discs", game.discCount}, {"sealed", game.sealed()}, {"favourite", game.favourite}};
+    }
+    return {{"games", near}, {"at", at - first}, {"count", int(games.size())}};
 }
 
 // Height over width of each console's picture, as art/consoles/render.mjs prints it.

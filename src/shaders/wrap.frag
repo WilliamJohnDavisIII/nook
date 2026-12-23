@@ -14,6 +14,10 @@ layout(std140, binding = 0) uniform buf {
     float depth;
     float tight;
     float seed;
+    // The room's light on it.
+    float red;
+    float green;
+    float blue;
 };
 #include "film.glsl"
 
@@ -53,5 +57,6 @@ void main() {
     // Stretched white where it tore.
     haze += loose * 0.34 * (1.0 - smoothstep(0.0, 0.007, inside));
     vec4 film = filmLook(n, vPlace, haze);
+    film.rgb *= vec3(red, green, blue);
     fragColor = film * (solid * qt_Opacity);
 }

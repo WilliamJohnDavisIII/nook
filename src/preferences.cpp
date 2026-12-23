@@ -26,16 +26,54 @@ Preferences::Preferences(const QString &gamesRoot, const QString &settingsPath, 
     : QObject(parent), m_gamesRoot(gamesRoot), m_settings(std::make_unique<QSettings>(settingsPath, QSettings::IniFormat)),
       m_reducedMotion(desktopWantsReducedMotion()) {}
 
-bool Preferences::musicEnabled() const {
-    return m_settings->value("music/enabled", false).toBool();
+QString Preferences::roomSound() const {
+    // Before there was rain, there was only music, on or off.
+    const QString before = m_settings->value("music/enabled", false).toBool() ? "music" : "quiet";
+    const QString sound = m_settings->value("room/sound", before).toString();
+    if (sound == "music" && musicUrl().isEmpty())
+        return "quiet";
+    return QStringList{"rain", "music"}.contains(sound) ? sound : "quiet";
 }
 
-void Preferences::setMusicEnabled(bool enabled) {
-    if (enabled == musicEnabled())
+void Preferences::setRoomSound(const QString &sound) {
+    if (sound == roomSound())
         return;
-    m_settings->setValue("music/enabled", enabled);
+    m_settings->setValue("room/sound", sound);
     m_settings->sync();
-    emit musicChanged();
+    emit roomSoundChanged();
+}
+
+QString Preferences::nextRoomSound() const {
+    const QString now = roomSound();
+    if (now == "quiet")
+        return "rain";
+    if (now == "rain")
+        return musicUrl().isEmpty() ? "quiet" : "music";
+    return "quiet";
+}
+
+bool Preferences::lampOn() const {
+    return m_settings->value("room/lamp", true).toBool();
+}
+
+void Preferences::setLampOn(bool on) {
+    if (on == lampOn())
+        return;
+    m_settings->setValue("room/lamp", on);
+    m_settings->sync();
+    emit lampChanged();
+}
+
+bool Preferences::hintsShown() const {
+    return m_settings->value("room/hints", true).toBool();
+}
+
+void Preferences::setHintsShown(bool shown) {
+    if (shown == hintsShown())
+        return;
+    m_settings->setValue("room/hints", shown);
+    m_settings->sync();
+    emit hintsChanged();
 }
 
 bool Preferences::rumble() const {

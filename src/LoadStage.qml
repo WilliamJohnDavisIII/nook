@@ -22,11 +22,14 @@ Item {
     property real boxTop: 0
     property real boxBottom: 0
     property real floorY: 688 * unit
+    // The middle of the console.
+    property real consoleMiddle: width / 2 + 300 * unit
     property real footprint: 0.9
 
     // How far along everything is, 0 to 1.
     property real out: 0        // of its box
     property real put: 0        // the console, stood there
+    property real near: 0       // how nearly it's down, for its shadow
     property real flight: 0     // from your hand to over the console
     property real enter: 0      // from there, in
     property real press: 0      // and down, on the one that wants it
@@ -64,8 +67,8 @@ Item {
     readonly property real focal: bodyWidth / (show.body[2] * show.pane[2] * 2)
     readonly property real paneWidth: show.pane[2] * 2 * focal
     readonly property real paneHeight: show.pane[3] * 2 * focal
-    readonly property real paneX: width / 2 + 300 * unit - (show.body[0] + show.body[2] / 2) * paneWidth
-    readonly property real paneY: floorY - (whole && show.lid.foot ? show.lid.foot[lidFrame] : show.body[1] + show.body[3]) * paneHeight + (1 - put) * 30 * unit + jolt * 5 * unit
+    readonly property real paneX: consoleMiddle - (show.body[0] + show.body[2] / 2) * paneWidth
+    readonly property real paneY: floorY - (whole && show.lid.foot ? show.lid.foot[lidFrame] : show.body[1] + show.body[3]) * paneHeight + jolt * 5 * unit
     readonly property real middleX: paneX + paneWidth / 2 - show.pane[0] * focal
     readonly property real middleY: paneY + paneHeight / 2 + show.pane[1] * focal
 
@@ -113,7 +116,7 @@ Item {
         height: 20 * stage.unit
         radius: height / 2
         color: "black"
-        opacity: stage.put * (theme.dark ? 0.62 : 0.3)
+        opacity: stage.near * (theme.dark ? 0.62 : 0.3)
         layer.enabled: true
         layer.effect: MultiEffect { blurEnabled: true; blur: 0.8; blurMax: 24 }
     }

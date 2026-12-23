@@ -10,6 +10,7 @@
 #include <memory>
 
 class QAudioSink;
+class QMediaDevices;
 
 // Adds the sounds that are ringing into one stream. On its own so it can be
 // checked without a sound card: the sound card's thread calls mix(), the
@@ -17,15 +18,18 @@ class QAudioSink;
 class SoundMixer {
 public:
     static constexpr int MaxVoices = 8;
+    static constexpr int FadeSamples = 9000;
 
     // Starts a clip from its beginning, on top of whatever is ringing. With
     // every voice taken, the new one is left out.
-    void add(const QList<qint16> *clip, bool loop = false);
+    // It can come up from nothing over that many samples.
+    void add(const QList<qint16> *clip, bool loop = false, int rise = 0);
     // Lets a clip that's going round fade away over a moment.
-    void release(const QList<qint16> *clip);
+    void release(const QList<qint16> *clip, int fade = FadeSamples);
     // Fills frames with the mix; silence once everything has rung out.
     void mix(qint16 *out, qint64 frames);
     bool ringing() const;
+    void clear();
 
 private:
     struct Voice {
@@ -34,8 +38,11 @@ private:
         bool loop = false;
         // Samples left of its fade. -1 while it isn't fading.
         int fading = -1;
+        int fade = 1;
+        // Samples it has come up by, of how many.
+        int risen = 0;
+        int rise = 0;
     };
-    static constexpr int FadeSamples = 9000;
     mutable QMutex m_lock;
     QList<Voice> m_voices;
 };
@@ -57,6 +64,8 @@ public:
     // Round and round until release().
     Q_INVOKABLE void hold(const QString &name) { start(name, true); }
     Q_INVOKABLE void release(const QString &name);
+    // What's heard in the room itself, under everything else: "rain", or nothing.
+    Q_INVOKABLE void setRoom(const QString &name);
 
     // The samples of a 16-bit mono WAV file, and its rate. Empty if it's
     // anything else.
@@ -65,7 +74,8 @@ public:
 private:
     class Stream;
     void quietDown();
-    void start(const QString &name, bool loop);
+    void start(const QString &name, bool loop, int rise = 0);
+    void followOutput();
 
     QHash<QString, QList<qint16>> m_clips;
     QAudioFormat m_format;
@@ -74,4 +84,7 @@ private:
     std::unique_ptr<QAudioSink> m_sink;
     QTimer m_idle;
     int m_quietTicks = 0;
+    QString m_room;
+    QMediaDevices *m_devices = nullptr;
+    QByteArray m_output;
 };

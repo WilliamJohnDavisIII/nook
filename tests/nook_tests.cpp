@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QVector4D>
 #include <QtTest>
 
 #include "artwork.h"
@@ -14,6 +15,7 @@
 #include "gamepad.h"
 #include "launcher.h"
 #include "library.h"
+#include "preferences.h"
 #include "season.h"
 #include "sounds.h"
 #include "theme.h"
@@ -325,7 +327,7 @@ private slots:
         QCOMPARE(library.gameAt(0)["title"].toString(), QString("Game 11"));
     }
 
-    void stepShelfStopsAtTheEnds()
+    void shelvesGoRound()
     {
         QTemporaryDir games, state;
         for (const char *folder : {"roms/snes", "roms/n64", "roms/ps2"})
@@ -336,18 +338,30 @@ private slots:
         Library library(games.path(), state.filePath("s.ini"));
 
         QCOMPARE(library.shelf(), QString("snes"));
-        QCOMPARE(library.shelfAfter(-1), QString());
-        QVERIFY(!library.stepShelf(-1));
-        QCOMPARE(library.shelf(), QString("snes"));
+        QCOMPARE(library.shelfAfter(-1), QString("ps2"));
         QVERIFY(library.stepShelf(1));
         QCOMPARE(library.shelf(), QString("n64"));
         QVERIFY(library.stepShelf(1));
         QCOMPARE(library.shelf(), QString("ps2"));
-        QVERIFY(!library.stepShelf(1));
+        QVERIFY(library.stepShelf(1));
+        QCOMPARE(library.shelf(), QString("snes"));
+        QVERIFY(library.stepShelf(-1));
         QCOMPARE(library.shelf(), QString("ps2"));
         // A shelf that isn't standing can't be chosen.
         library.setShelf("gba");
         QCOMPARE(library.shelf(), QString("ps2"));
+    }
+
+    void oneShelfHasNowhereToGo()
+    {
+        QTemporaryDir games, state;
+        QDir(games.path()).mkpath("roms/snes");
+        write(games.filePath("roms/snes/A.sfc"), "x");
+        Library library(games.path(), state.filePath("s.ini"));
+        QCOMPARE(library.shelfAfter(1), QString());
+        QCOMPARE(library.familyShelfAfter(-1), QString());
+        QVERIFY(!library.stepShelf(1));
+        QVERIFY(!library.stepFamily(-1));
     }
 
     void familyJumpLandsOnFirstShelf()
@@ -367,13 +381,16 @@ private slots:
         QCOMPARE(library.shelf(), QString("gb"));
         QVERIFY(library.stepFamily(1));
         QCOMPARE(library.shelf(), QString("ps1"));
-        QVERIFY(!library.stepFamily(1));
+        QVERIFY(library.stepFamily(1));
+        QCOMPARE(library.shelf(), QString("snes"));
         library.setShelf("psp");
         QVERIFY(library.stepFamily(-1));
         QCOMPARE(library.shelf(), QString("gb"));
         QVERIFY(library.stepFamily(-1));
         QCOMPARE(library.shelf(), QString("snes"));
-        QVERIFY(!library.stepFamily(-1));
+        QVERIFY(library.stepFamily(-1));
+        QCOMPARE(library.shelf(), QString("ps1"));
+        library.setShelf("snes");
 
         // Recently played is a family of its own, at the top.
         library.markPlayed(games.filePath("roms/gb/C.gb"));
@@ -425,6 +442,15 @@ private slots:
         QVERIFY(peek.first().toMap().contains("hue"));
         QCOMPARE(library.peek("recent", 14).size(), 1);
         QVERIFY(library.peek("nes", 14).isEmpty());
+        // From where you left it, with its neighbours.
+        const QVariantMap first = library.glimpse("snes", QString(), 2);
+        QCOMPARE(first["at"].toInt(), 0);
+        QCOMPARE(first["games"].toList().first().toMap()["title"].toString(), QString("Axelay"));
+        QVERIFY(first["games"].toList().first().toMap().contains("systemLabel"));
+        const QString last = library.glimpse("snes", QString(), 99)["games"].toList().last().toMap()["path"].toString();
+        const QVariantMap end = library.glimpse("snes", last, 1);
+        QCOMPARE(end["games"].toList()[end["at"].toInt()].toMap()["path"].toString(), last);
+        QCOMPARE(library.glimpse("nes", QString(), 2)["count"].toInt(), 0);
     }
 
     void everySystemHasALookAndAHome()
@@ -1411,6 +1437,105 @@ private slots:
         QCOMPARE(out[0], qint16(100 * SoundMixer::MaxVoices));
     }
 
+    void soundsComeUpAndFadeAway()
+    {
+        const QList<qint16> steady(100, qint16(1000));
+        SoundMixer mixer;
+        mixer.add(&steady, true, 10);
+        qint16 out[20];
+        mixer.mix(out, 20);
+        QCOMPARE(out[0], qint16(0));
+        QCOMPARE(out[5], qint16(500));
+        QCOMPARE(out[10], qint16(1000));
+        QCOMPARE(out[19], qint16(1000));
+        // Round and round, for as long as it's wanted.
+        for (int i = 0; i < 50; ++i)
+            mixer.mix(out, 20);
+        QCOMPARE(out[7], qint16(1000));
+        mixer.release(&steady, 10);
+        mixer.mix(out, 20);
+        QCOMPARE(out[0], qint16(1000));
+        QCOMPARE(out[5], qint16(500));
+        QCOMPARE(out[15], qint16(0));
+        QVERIFY(!mixer.ringing());
+    }
+
+    void roomSoundsGoRound()
+    {
+        QTemporaryDir dir;
+        const QString settings = dir.path() + "/settings.ini";
+        Preferences room(dir.path(), settings);
+        QCOMPARE(room.roomSound(), QString("quiet"));
+        room.setRoomSound(room.nextRoomSound());
+        QCOMPARE(room.roomSound(), QString("rain"));
+        // There's no music to play, so it's left out.
+        QCOMPARE(room.nextRoomSound(), QString("quiet"));
+        QDir(dir.path()).mkpath("music");
+        write(dir.path() + "/music/song.ogg", "not really");
+        QCOMPARE(room.nextRoomSound(), QString("music"));
+        room.setRoomSound("music");
+        QCOMPARE(room.nextRoomSound(), QString("quiet"));
+        QCOMPARE(Preferences(dir.path(), settings).roomSound(), QString("music"));
+        // The file's gone again, and so is the music.
+        QFile::remove(dir.path() + "/music/song.ogg");
+        QCOMPARE(Preferences(dir.path(), settings).roomSound(), QString("quiet"));
+        // There was a fire to choose once. Anyone who had it on gets quiet.
+        room.setRoomSound("fire");
+        QCOMPARE(Preferences(dir.path(), settings).roomSound(), QString("quiet"));
+    }
+
+    void musicFromBeforeIsKept()
+    {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("music");
+        write(dir.path() + "/music/song.ogg", "not really");
+        write(dir.path() + "/settings.ini", "[music]\nenabled=true\n");
+        QCOMPARE(Preferences(dir.path(), dir.path() + "/settings.ini").roomSound(), QString("music"));
+    }
+
+    void lampIsRemembered()
+    {
+        QTemporaryDir dir;
+        const QString settings = dir.path() + "/settings.ini";
+        Preferences room(dir.path(), settings);
+        QVERIFY(room.lampOn());
+        QSignalSpy switched(&room, &Preferences::lampChanged);
+        room.setLampOn(false);
+        room.setLampOn(false);
+        QCOMPARE(switched.size(), 1);
+        QVERIFY(!Preferences(dir.path(), settings).lampOn());
+    }
+
+    void hintsStayAsYouLeftThem()
+    {
+        QTemporaryDir dir;
+        const QString settings = dir.path() + "/settings.ini";
+        Preferences room(dir.path(), settings);
+        QVERIFY(room.hintsShown());
+        QSignalSpy changed(&room, &Preferences::hintsChanged);
+        room.setHintsShown(false);
+        room.setHintsShown(false);
+        QCOMPARE(changed.size(), 1);
+        QVERIFY(!Preferences(dir.path(), settings).hintsShown());
+        room.setHintsShown(true);
+        QVERIFY(Preferences(dir.path(), settings).hintsShown());
+    }
+
+    void stickSwitchesTheLamp()
+    {
+        InputInterpreter input;
+        InputFrame frame;
+        input.update(frame, 0, false);
+        frame.stick = true;
+        QCOMPARE(input.update(frame, 16, false), QStringList{"lamp"});
+        QVERIFY(input.update(frame, 32, false).isEmpty());
+        frame.stick = false;
+        input.update(frame, 48, false);
+        // In a game it's the game's.
+        frame.stick = true;
+        QVERIFY(input.update(frame, 64, true).isEmpty());
+    }
+
     void themeFallsBack()
     {
         QTemporaryDir dir;
@@ -1434,6 +1559,28 @@ private slots:
         QCOMPARE(theme.foreground(), QString("#000000"));
         QCOMPARE(theme.muted(), QString("#808080"));
         QVERIFY(!theme.dark());
+    }
+
+    void everyThemeHasABookcase()
+    {
+        const auto luminance = [](const QVariant &colour) {
+            const auto c = colour.value<QVector4D>();
+            return .2126 * c.x() + .7152 * c.y() + .0722 * c.z();
+        };
+        // One made for it.
+        const auto made = Theme::finishFor("gruvbox", "#282828", true);
+        QCOMPARE(made["picture"].toString(), QString("gruvbox"));
+        QCOMPARE(made["room"].toInt(), 2);
+        QVERIFY(made["light"].toMap()["night"].toMap().contains("lamp"));
+        // Any other is painted its own background, within reason, in some finish that exists.
+        for (const char *background : {"#000000", "#ffffff", "#ff0000", "#0000ff", "#1a1b26", "#fbf1c7", "#808080"})
+            for (const bool dark : {true, false}) {
+                const auto finish = Theme::finishFor("somebody's own", background, dark);
+                QCOMPARE(finish["room"].toInt(), dark ? 1 : 0);
+                QVERIFY(QFile::exists(NOOK_SOURCE "/room/" + finish["picture"].toString() + "-lamp.webp") || !QFile::exists(NOOK_SOURCE "/room/white-lamp.webp"));
+                const double wall = luminance(finish["wall"]);
+                QVERIFY2(dark ? wall > .008 && wall < .2 : wall > .15 && wall < .85, background);
+            }
     }
 
     void translatorFallsBackToEnglish()

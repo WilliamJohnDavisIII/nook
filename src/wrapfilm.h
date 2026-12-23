@@ -4,6 +4,7 @@
 
 #include <QQuickItem>
 #include <QSizeF>
+#include <QVector4D>
 
 // Draws the wrap while it's being pulled off a box, over the box GameCard draws and
 // with the same perspective.
@@ -19,6 +20,8 @@ class WrapFilm : public QQuickItem {
     Q_PROPERTY(qreal eye MEMBER m_eye NOTIFY boxChanged)
     Q_PROPERTY(bool cardboard MEMBER m_cardboard NOTIFY boxChanged)
     Q_PROPERTY(qreal seed MEMBER m_seed NOTIFY boxChanged)
+    // The room's light on it: red, green and blue.
+    Q_PROPERTY(QVector4D lit MEMBER m_lit NOTIFY boxChanged)
 
     Q_PROPERTY(bool on READ on NOTIFY onChanged)
     Q_PROPERTY(qreal progress READ progress NOTIFY progressChanged)
@@ -57,6 +60,7 @@ protected:
 private:
     FilmSheet m_sheet;
     QSizeF m_box;
+    QVector4D m_lit{1, 1, 1, 1};
     qreal m_depth = 0, m_cornerX = 0, m_floorY = 0, m_angle = 0, m_eye = 1, m_seed = 0;
     bool m_cardboard = true, m_on = false;
 };

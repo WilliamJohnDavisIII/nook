@@ -11,6 +11,8 @@ struct InputFrame {
     bool south = false, east = false, north = false, west = false;
     bool shoulderLeft = false, shoulderRight = false;
     bool select = false, start = false;
+    // The right stick, pushed in.
+    bool stick = false;
 };
 
 // Which way the stick points, if any: one way at a time, so a push that's a

@@ -12,6 +12,7 @@ Item {
     property real unit: 1
     // The GameCard being loaded.
     property var card: null
+    property RoomLight light
     property string system: "snes"
     property string art: ""
     property string title: ""
@@ -21,6 +22,12 @@ Item {
     property bool held: false
     // Where the boxes stand.
     property real floorY: 688 * unit
+    // Across from the left, where the box stands on its shelf.
+    property real spot: 869 * unit
+    // Where the console's kept: the middle of its foot.
+    property point cubby: Qt.point(0, 0)
+    // How far right the console reaches.
+    readonly property real consoleRight: stage.consoleMiddle + stage.bodyWidth / 2
 
     // "", opening, wrap, hold, going, leaving
     property string phase: ""
@@ -42,8 +49,8 @@ Item {
     signal launch()
 
     // How far the box steps aside, and how small it stands there.
-    readonly property real boxShift: 300 * unit
-    readonly property real boxScale: 0.7
+    readonly property real boxShift: 372 * unit
+    readonly property real boxScale: 0.82
     // Held up close while its wrap comes off, about as big as there's room for.
     property real near: 0
     readonly property real nearScale: card ? Math.max(boxScale, Math.min(1.5, 520 * unit / card.boxHeight, 500 * unit / card.boxWidth)) : boxScale
@@ -373,13 +380,72 @@ Item {
 
     readonly property real boxHeight: (card ? card.boxHeight : 300 * unit) * boxScale
     readonly property real boxWidth: (card ? card.frontShown + card.spineShown : 300 * unit) * boxScale
-    readonly property real boxCentre: width / 2 - boxShift
+    readonly property real boxCentre: spot - boxShift
 
     // It fades as one picture. Faded a piece at a time, whatever's inside a console
     // would show through it.
     opacity: 1 - (dim > 0 ? dim : smooth(span(clock, plan.leave + 80, plan.end - 60)))
     layer.enabled: visible && opacity < 1
     visible: (out > 0 || clock > 0) && opacity > 0
+
+    // The console, on its way from its cubbyhole to the shelf, while what's in the box slides out.
+    // It goes back the same way. In its cubby it's showing off, screen and all; in your hands
+    // it's switched off, and it's that picture the rest carries on from.
+    Item {
+        id: carried
+        readonly property real way: ritual.smoother(Math.min(1, ritual.out))
+        readonly property real size: ritual.mix(Math.min(164, ritual.look.consoleWidth * 0.58) * ritual.unit, stage.bodyWidth, way)
+        visible: ritual.out > 0 && stage.put < 1
+        readonly property real tall: shown.implicitHeight / Math.max(1, shown.implicitWidth)
+        readonly property real off: resting.status === Image.Ready ? ritual.smooth(ritual.span(way, 0.02, 0.3)) : 0
+        // In its cubby it's fitted into a space, so the tall ones are narrower.
+        width: Math.min(size, ritual.mix(101 * ritual.unit / Math.max(0.01, tall), 9999, way * way))
+        height: width * tall
+        x: ritual.mix(ritual.cubby.x, stage.consoleMiddle, way) - width / 2
+        y: ritual.mix(ritual.cubby.y, ritual.floorY, way) - height - Math.sin(way * Math.PI) * 60 * ritual.unit
+        rotation: Math.sin(way * Math.PI) * 2.5
+        // Room for all of the second picture, which goes past the console's edges.
+        Item {
+            id: inHands
+            x: -carried.width / 2
+            y: -carried.height / 2
+            width: carried.width * 2
+            height: carried.height * 2
+            Image {
+                id: shown
+                x: carried.width / 2
+                y: carried.height / 2
+                width: carried.width
+                height: carried.height
+                source: ritual.loaded ? library.consoleArt(ritual.system) : ""
+                sourceSize.width: Math.ceil(540 * ritual.unit)
+                opacity: 1 - ritual.span(carried.off, 0.7, 1)
+                smooth: true
+                mipmap: true
+            }
+            Image {
+                id: resting
+                readonly property var body: stage.show.body
+                source: stage.picture("off")
+                asynchronous: true
+                opacity: carried.off
+                width: carried.width / body[2]
+                height: width * stage.paneHeight / stage.paneWidth
+                x: carried.width / 2 - body[0] * width
+                y: carried.height * 1.5 - (body[1] + body[3]) * height
+                smooth: true
+                mipmap: true
+            }
+            layer.enabled: carried.visible
+            layer.effect: ShaderEffect {
+                // By the time it's down, just as it's lit from there on.
+                readonly property vector4d there: (ritual.light ? ritual.light.on(ritual.mix(700, stage.consoleMiddle / ritual.unit, carried.way)) : Qt.vector4d(1, 1, 1, 1)).times(1 - carried.way).plus(Qt.vector4d(1, 1, 1, 1).times(carried.way))
+                property vector4d near: there
+                property vector4d far: there
+                fragmentShader: "qrc:/shaders/lit.frag.qsb"
+            }
+        }
+    }
 
     LoadStage {
         id: stage
@@ -393,13 +459,16 @@ Item {
         discKind: ritual.look.disc || "silver"
         footprint: ritual.look.footprint
         floorY: ritual.floorY
+        consoleMiddle: ritual.spot + 126 * ritual.unit
         boxLeft: ritual.boxCentre - ritual.boxWidth / 2 + (stage.cartridge && ritual.card ? ritual.card.spineShown * ritual.boxScale : 0)
         boxRight: ritual.boxCentre + ritual.boxWidth / 2
         boxTop: ritual.floorY - ritual.boxHeight
         boxBottom: ritual.floorY
 
         out: ritual.out
-        put: ritual.smooth(ritual.span(ritual.clock, 0, 360))
+        // It has come over from its cubbyhole by then, and stands just where it was carried to.
+        put: ritual.clock > 0 ? 1 : 0
+        near: ritual.clock > 0 ? 1 : ritual.span(carried.way, 0.75, 1)
         flight: ritual.smoother(ritual.part(ritual.plan.flight))
         enter: {
             const t = ritual.part(ritual.plan.enter)

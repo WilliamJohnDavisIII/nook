@@ -1,0 +1,69 @@
+{
+ "covers": [
+  "covers/b4b6f8acb11428f99f257a706ff8eecddf432cfe.png",
+  "covers/7e24aba1f3447050daa0689666eb97d0f516c931.png",
+  "covers/0cb4cf305141b17206d15406cacbc228df34391c.png",
+  "covers/wii.png",
+  "covers/gc-open.png"
+ ],
+ "sides": [
+  {
+   "title": "SUPER SMASH BROS. MELEE",
+   "paper": "#a9b0e0",
+   "ink": "#15151a"
+  },
+  {
+   "title": "RESIDENT EVIL",
+   "paper": "#0d1216",
+   "ink": "#e8e4da"
+  },
+  {
+   "title": "METROID PRIME",
+   "paper": "#5b5440",
+   "ink": "#f6f4ee"
+  },
+  {
+   "kind": "wii",
+   "title": "SUPER PAPER MARIO",
+   "paper": "#f5f6f6",
+   "ink": "#3a62b8"
+  }
+ ],
+ "consoles": [
+  null,
+  "nes",
+  "snes",
+  "n64",
+  "gc",
+  "wii",
+  "gb",
+  "gbc",
+  "gba",
+  "nds",
+  "genesis",
+  "dreamcast",
+  "ps1",
+  "ps2",
+  "psp"
+ ],
+ "cards": [
+  [
+   "Super Smash Bros. Melee",
+   "played 3 days ago"
+  ],
+  [
+   "Majora's Mask",
+   "still sealed"
+  ]
+ ],
+ "labels": [
+  [
+   "GameCube",
+   "7 games"
+  ],
+  [
+   "Nintendo 64",
+   "1 game"
+  ]
+ ]
+}

@@ -12,6 +12,10 @@ layout(std140, binding = 0) uniform buf {
     float depth;
     float tight;
     float seed;
+    // The room's light on it.
+    float red;
+    float green;
+    float blue;
 };
 
 void main() {

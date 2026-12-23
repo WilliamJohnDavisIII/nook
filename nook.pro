@@ -41,7 +41,7 @@ QSB = $$[QT_HOST_LIBEXECS]/qsb
 !exists($$QSB): QSB = $$[QT_HOST_BINS]/qsb
 !exists($$QSB): error("qsb is missing: install qt6-shadertools")
 GLSL_VERSIONS = "300 es,120,150"
-SHADERS = film.frag wrap.vert wrap.frag wrapshadow.frag cartridge.frag disc.frag frame.frag
+SHADERS = film.frag wrap.vert wrap.frag wrapshadow.frag cartridge.frag disc.frag frame.frag room.frag lit.frag shadow.frag thing.frag melt.frag
 SHADER_QRC = "<RCC><qresource prefix=\"/shaders\">"
 mkpath($$OUT_PWD/shaders)
 for(shader, SHADERS) {

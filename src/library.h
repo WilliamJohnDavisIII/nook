@@ -130,8 +130,8 @@ public:
     // Dolphin boots whatever a playlist lists first, and ARMSX2 only takes one
     // disc. Playlists Nook writes live in its state folder, not with the games.
     Q_INVOKABLE QString launchPathFor(const QString &path, int disc = -1) const;
-    // Up and down the bookcase. It doesn't go round: at the top or the bottom
-    // there's no shelf after, so the shelf can nudge instead.
+    // Up and down the bookcase, round and round: after the last shelf comes the first.
+    // Nothing when there's only the one, so it can nudge instead.
     Q_INVOKABLE QString shelfAfter(int delta) const;
     // The shoulders: the first shelf of the family above or below.
     Q_INVOKABLE QString familyShelfAfter(int delta) const;
@@ -140,6 +140,9 @@ public:
     Q_INVOKABLE bool stepFamily(int delta);
     // A few of a shelf's games, for the shelves peeking in above and below.
     Q_INVOKABLE QVariantList peek(const QString &shelf, int limit) const;
+    // A shelf as you'd find it on the way there: the game you left it on (or its first), with
+    // those standing either side, as {games, at, count}.
+    Q_INVOKABLE QVariantMap glimpse(const QString &shelf, const QString &path, int beside) const;
     // The look of a system's boxes, for QML.
     Q_INVOKABLE QVariantMap look(const QString &system) const;
     // A console's picture. kind is "" for the shelf, "small" for the rail, or

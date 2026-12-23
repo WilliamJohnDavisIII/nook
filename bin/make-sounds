@@ -249,3 +249,53 @@ save(folder / "tray.wav", tray, .15)
 pull = motor(.74, 120, 205, .7, 42)
 add(pull, tick(.014, 1200, 5000, 43), .02, .35)
 save(folder / "pull.wav", pull, .13)
+
+# --- the room: rain on the window, the lamp's switch, a board taking weight
+
+
+def around(samples, lap):
+    # Goes round without a seam: its end fades into its beginning.
+    lap = int(RATE * lap)
+    body = samples[lap:]
+    for i in range(lap):
+        mix = i / lap
+        at = len(body) - lap + i
+        body[at] = body[at] * math.cos(mix * math.pi / 2) + samples[i] * math.sin(mix * math.pi / 2)
+    return body
+
+
+def soften(samples, cutoff):
+    alpha, low, out = 1 - math.exp(-2 * math.pi * cutoff / RATE), 0.0, []
+    for s in samples:
+        low += alpha * (s - low)
+        out.append(low)
+    return out
+
+
+# Rain on the glass and the sill, from indoors.
+rng = random.Random(60)
+seconds, lap = 17.0, 1.5
+hush = level(air(seconds, lambda t: 1 + .14 * math.sin(2 * math.pi * 2 * t) + .1 * math.sin(2 * math.pi * 5 * t + 1), (260, 260), (1700, 1700), 61))
+rain = [s * .34 for s in hush]
+for _ in range(620):
+    size, pitch, fall = rng.random() ** 3, rng.uniform(420, 1900), rng.uniform(.002, .009)
+    drop = [size * min(1, i / 30) * math.exp(-i / RATE / fall) * math.sin(2 * math.pi * pitch * (1 + .25 * math.exp(-i / RATE / .002)) * i / RATE) for i in range(int(RATE * fall * 6))]
+    add(rain, drop, rng.uniform(0, seconds - .1), .30)
+save(folder / "rain.wav", around(soften(rain[:int(RATE * seconds)], 3600), lap), .10)
+
+# The chain, and the switch it pulls: on is brighter than off.
+for name, pitch, seed in (("lampon", 1.0, 70), ("lampoff", .82, 72)):
+    lamp = [s * .4 for s in level(air(.07, hump(.4), (1600, 1600), (5200, 5200), seed))]
+    add(lamp, tick(.012, 1000, 5200, seed + 1), .075)
+    add(lamp, level(ring([(720 * pitch, 1, 1), (1610 * pitch, .5, .6), (2900 * pitch, .22, .4)], .030, .16)), .076, .5)
+    add(lamp, level(knock(190 * pitch, .02, .1)), .076, .4)
+    save(folder / (name + ".wav"), lamp, .20)
+
+# Old wood: a run of tiny slips, close enough together to be a voice.
+rng, creak, at, step = random.Random(80), [0.0] * int(RATE * .5), .02, 1 / 95
+while at < .40:
+    slip = [math.exp(-i / RATE / .004) * (math.sin(2 * math.pi * 410 * i / RATE) + .5 * math.sin(2 * math.pi * 760 * i / RATE)) for i in range(int(RATE * .02))]
+    add(creak, slip, at, math.sin(math.pi * at / .42) ** 1.5 * rng.uniform(.6, 1))
+    at += step * rng.uniform(.86, 1.14)
+    step *= .985
+save(folder / "creak.wav", soften(creak, 1500), .11)

@@ -32,7 +32,7 @@ const QSGGeometry::AttributeSet &attributes() {
 }
 
 struct Look {
-    float aspect = 1, depth = 0.1f, tight = 1, seed = 0;
+    float aspect = 1, depth = 0.1f, tight = 1, seed = 0, red = 1, green = 1, blue = 1;
 };
 
 class FilmMaterial : public QSGMaterial {
@@ -238,7 +238,7 @@ QSGNode *WrapFilm::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
     std::memcpy(shadow->geometry()->indexData(), film->geometry()->indexData(), size_t(indices) * 4);
 
     for (auto *node : {shadow, film}) {
-        static_cast<FilmMaterial *>(node->material())->look = {aspect, depth, m_cardboard ? 1.0f : 0.0f, float(m_seed)};
+        static_cast<FilmMaterial *>(node->material())->look = {aspect, depth, m_cardboard ? 1.0f : 0.0f, float(m_seed), m_lit.x(), m_lit.y(), m_lit.z()};
         node->markDirty(QSGNode::DirtyGeometry | QSGNode::DirtyMaterial);
     }
     return old;

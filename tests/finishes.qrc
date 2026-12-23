@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="room/finishes.json">../src/room/finishes.json</file>
+    </qresource>
+</RCC>

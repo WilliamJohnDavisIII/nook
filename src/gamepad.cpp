@@ -106,6 +106,7 @@ QStringList InputInterpreter::update(const InputFrame &frame, qint64 nowMs, bool
     edge(frame.west, m_was.west, "pickUp", actions);
     edge(frame.start, m_was.start, "help", actions);
     edge(frame.select, m_was.select, "search", actions);
+    edge(frame.stick, m_was.stick, "lamp", actions);
     m_was = frame;
     return actions;
 }
@@ -293,6 +294,7 @@ void Gamepad::poll() {
         frame.shoulderRight |= button(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
         frame.select |= button(SDL_GAMEPAD_BUTTON_BACK);
         frame.start |= button(SDL_GAMEPAD_BUTTON_START);
+        frame.stick |= button(SDL_GAMEPAD_BUTTON_RIGHT_STICK);
     }
 
     QPointF lean(frame.right - frame.left, frame.down - frame.up);

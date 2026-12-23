@@ -5,10 +5,14 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QStandardPaths>
+#include <QVector4D>
+#include <algorithm>
+#include <limits>
 #include <cmath>
 
 Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl)
@@ -88,6 +92,63 @@ QString Theme::accentForeground() const {
     return luminance > .179 ? "black" : "white";
 }
 
+QVariantMap Theme::finishFor(const QString &name, const QString &background, bool dark) {
+    static const QJsonObject known = [] {
+        QFile file(":/room/finishes.json");
+        return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject();
+    }();
+    const auto finishes = known["finishes"].toObject();
+    if (finishes.isEmpty())
+        return {};
+    auto colour = [](const QJsonValue &value) {
+        const auto a = value.toArray();
+        return QVector4D(a[0].toDouble(), a[1].toDouble(), a[2].toDouble(), 1);
+    };
+    auto linear = [](double v) { return v <= .04045 ? v / 12.92 : std::pow((v + .055) / 1.055, 2.4); };
+
+    QString picture = name;
+    QVector4D wall;
+    if (finishes.contains(name)) {
+        wall = colour(finishes[name].toObject()["wall"]);
+    } else {
+        // Painted the theme's own background, but never so dark that the room is lost, nor
+        // so bright that the games are. The light comes from the finish nearest to it.
+        const QColor c(background);
+        wall = QVector4D(linear(c.redF()), linear(c.greenF()), linear(c.blueF()), 1);
+        const float luminance = .2126f * wall.x() + .7152f * wall.y() + .0722f * wall.z();
+        const float wanted = std::clamp(luminance, dark ? .012f : .3f, dark ? .16f : .78f);
+        for (int i = 0; i < 3; ++i)
+            wall[i] = luminance > .0005f ? wall[i] * wanted / luminance : wanted;
+        // Nobody paints a bookcase pure blue: greyed until it could be paint.
+        const float most = std::max({wall.x(), wall.y(), wall.z()}), limit = std::min(.9f, wanted * 3.2f);
+        if (most > limit)
+            for (int i = 0; i < 3; ++i)
+                wall[i] = wanted + (wall[i] - wanted) * (limit - wanted) / (most - wanted);
+        float nearest = std::numeric_limits<float>::max();
+        for (auto it = finishes.begin(); it != finishes.end(); ++it) {
+            const auto finish = it.value().toObject();
+            if (finish["room"].toInt() != (dark ? 1 : 0))
+                continue;
+            const auto other = colour(finish["wall"]);
+            float distance = 0;
+            for (int i = 0; i < 3; ++i)
+                distance += std::pow(std::cbrt(wall[i]) - std::cbrt(other[i]), 2.f);
+            if (distance < nearest) {
+                nearest = distance;
+                picture = it.key();
+            }
+        }
+    }
+    const auto finish = finishes[picture].toObject();
+    return {{"picture", picture},
+            {"room", finish["room"].toInt()},
+            {"pale", colour(finish["pale"])},
+            {"dark", colour(finish["dark"])},
+            {"wool", colour(finish["wool"]) * 2},
+            {"wall", wall},
+            {"light", known["mixes"].toObject()[finish["mix"].toString()].toObject().toVariantMap()}};
+}
+
 void Theme::reload() {
     refreshRounding();
     const auto paths = m_watcher.files() + m_watcher.directories();
@@ -101,7 +162,7 @@ void Theme::reload() {
     while (!QFileInfo::exists(ancestor) && ancestor != "/")
         ancestor = QFileInfo(ancestor).absolutePath();
     QStringList candidates{ancestor, QFileInfo(ancestor).absolutePath(), m_directory,
-                           m_directory + "/theme", m_directory + "/theme/colors.toml"};
+                           m_directory + "/theme", m_directory + "/theme/colors.toml", m_directory + "/theme.name"};
     candidates.removeDuplicates();
     for (const auto &path : candidates)
         if (QFileInfo::exists(path))
@@ -123,7 +184,11 @@ void Theme::reload() {
     const auto muted = readColor(contents, "muted", "#8a8a90");
     const bool dark = mode.hasMatch() ? mode.captured(1) != "light" : QColor(background).lightnessF() < .5;
 
-    if (accent != m_accent || background != m_background || surface != m_surface || foreground != m_foreground
+    QFile nameFile(m_directory + "/theme.name");
+    const auto name = nameFile.open(QIODevice::ReadOnly) ? QString::fromUtf8(nameFile.readAll()).trimmed() : QString();
+    const auto finish = finishFor(name, background, dark);
+
+    if (finish != m_finish || accent != m_accent || background != m_background || surface != m_surface || foreground != m_foreground
         || muted != m_muted || dark != m_dark) {
         m_accent = accent;
         m_background = background;
@@ -131,6 +196,7 @@ void Theme::reload() {
         m_foreground = foreground;
         m_muted = muted;
         m_dark = dark;
+        m_finish = finish;
         emit changed();
     }
 }

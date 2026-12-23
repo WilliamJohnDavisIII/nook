@@ -2,35 +2,38 @@
 
 **A calm little drawer for your retro games.**
 
-Fourteen systems in one bookcase, from the NES to the PSP, driven from the couch with a controller, wearing your Omarchy theme. Pick a box, press A, and the game slides out of it and into its console. Leave the game and the drawer is right where you left it.
+Fourteen systems in one bookcase, from the NES to the PSP, driven from the couch with a controller, painted by your Omarchy theme. Pick a box, press A, and the game slides out of it and into its console. Leave the game and the drawer is right where you left it.
 
-![Metroid Prime standing on the Nook shelf, in the Tokyo Night theme](docs/hero.png)
+![Going down the bookcase past a sleeping cat, along the PlayStation games, switching the lamp off and on, then pulling the wrap off Castlevania and putting its disc in](docs/tour.webp)
 
 ## What it's like
 
 - **Real boxes on a real shelf.** Every game is a 3D box with its cover on the front and its title down the side. The sides are laid out the way each console's really were: the striped emblem on a SNES box, the N64 label at the foot, GameCube's logo on its black band, Genesis red. The title and colours come from the game and its cover, so every game you add gets one. SNES and N64 boxes are deep cardboard, Genesis games come in thick plastic clamshells, PS1 games are slim shiny jewel cases, PSP games come in tall slim UMD cases.
 - **Load it like you mean it.** Press play and the game comes out of its box and goes into its own console, the way it really did. The PlayStation's lid swings up and the disc presses onto the spindle; the PS2 slides its tray out; a NES cartridge goes in flat, gets pushed down, and has the flap shut on it; a Game Boy's turns round in the air to go in the back. Then the power light comes on. Keep holding and you can blow the dust off first, or turn a disc over to look for scratches. Press again to skip it all.
-- **Pick up a box.** Turn it over for a card with how long you've played it, when you last did, and its discs.
+- **Pick up a box.** Turn it over for a handwritten card with how long you've played it, when you last did, and its discs.
 - **Sealed until you play it.** Games you've never opened are still in their shrink wrap, creased at the corners and catching the light. The first time you load one, you pull it off yourself with the stick, the arrow keys or the mouse: cardboard boxes tear open, cases unzip round a strip first. Press play again and it's done for you. Favourites get a tab above the box and a shelf of their own.
-- **A room that follows the game.** The background is the cover blurred down to pure colour. Scroll fast and it melts through every game you pass, then settles on the one you stop at.
-- **Your theme, live.** Light or dark, it follows Omarchy's colours and changes the moment you switch themes.
+- **A lamplit corner.** The bookcase is a real one, in wood and paint, with a lamp over it. Switch the lamp off with `N`, or pull its chain, and the room goes to moonlight. What's under each game is written by hand on the card in the drawer, and the clock keeps time.
+- **Your theme builds the bookcase.** Every theme that comes with Omarchy has its own finish: painted boards, pale wood against plaster, or dark knotty pine. Any other theme gets one worked out from its colours. It changes the moment you switch.
+- **Lived in.** Every shelf has its own things on it: a teapot, a tin robot, a bear, a row of old books, a radio that glows when it's playing. And a cat asleep on a blanket, who isn't always on the shelf you left them on.
 - **It knows what day it is.** The room warms at dawn and dusk and cools at night. December hangs lights along the shelf, and there's something on Halloween and at New Year.
-- **Soft sounds.** A quiet metallic ring between games, a deeper one between shelves, and the small noises of handling a box, all generated from scratch by `bin/make-sounds`. Optional ambient music too.
-- **Controller first.** Everything works from the pad, with a little rumble where something lands, and the keyboard works just as well. The hints show the buttons for whichever you touched last. 8BitDo pads confirm with A, the way they're labelled.
-- **A bookcase, not a menu.** Each console is a shelf with the console itself standing at its end. Left and right go along the games, up and down go to the shelf above or below, which peek in so you always know what's next. A rail down the left edge shows every console in order, with the one you're on marked, and clicking one goes there. Recently played sits at the top. Only consoles you have games for get a shelf.
-- **Search.** Press `/`, or Select on the controller, and type: games from every console line up on one shelf, and consoles that match show as shortcuts to their own shelves. `final fantasy 7` finds VII, and `gba` lists the GBA games.
+- **Rain, if you like.** Very quietly on the window, or your own music, or nothing at all. A ring between games, a deeper one between shelves, and the small noises of handling a box go with it, all generated from scratch by `bin/make-sounds`.
+- **Controller first.** Everything works from the pad, with a little rumble where something lands, and the keyboard works just as well. Paper tags along the bottom say what the buttons do, for whichever you touched last. Press `?`, or Start, for the full list, and again to put them all away. 8BitDo pads confirm with A, the way they're labelled.
+- **A bookcase, not a menu.** Each console is a shelf. Left and right go along the games, up and down travel to the shelf above or below, which peek in so you always know what's next. The consoles live in cubbyholes down the left, with a light over the one you're on, and clicking one goes there. Recently played sits at the top. Only consoles you have games for get a shelf.
+- **Search.** Press `/`, or Select on the controller, and the drawer opens on a tray of wooden letters. Type, and games from every console line up on one shelf, with a tag for each console that matches. `final fantasy 7` finds VII, and `gba` lists the GBA games.
 - **Drop in and go.** Put a game in a folder and it appears. Box art finds itself.
+
+![Metroid Prime standing on the Nook shelf, in the Tokyo Night theme](docs/hero.png)
 
 | | |
 |---|---|
 | ![Castlevania: Symphony of the Night on the shelf, in Tokyo Night](docs/symphony.png) | ![Final Fantasy IX on the shelf, in Catppuccin Latte](docs/latte.png) |
 | ![The PS1 shelf, in Gruvbox](docs/gruvbox.png) | ![Deus Ex on the PS2 shelf, in Catppuccin Latte](docs/ps2.png) |
 
-![The Genesis shelf, with the DS shelf peeking in above, the Dreamcast shelf below, and the rail of consoles on the left](docs/bookcase.png)
+![The Genesis shelf in Everforest: a bowl of apples, Shining Force II, and a tabby asleep on a blanket in front of a plant, with the consoles in their cubbyholes on the left](docs/bookcase.png)
 
-![Searching for "metal": Metal Gear games from the PS1, Game Boy Color and PSP on one shelf](docs/search.png)
+![Searching for "metal": Metal Gear games from the PS1, Game Boy Color and PSP on one shelf, over a tray of wooden letters](docs/search.png)
 
-![Castlevania: Symphony of the Night going into the PlayStation under its open lid, with its case beside it](docs/loading.png)
+![Castlevania: Symphony of the Night in the PlayStation under its open lid, with its case beside it on the shelf](docs/loading.png)
 
 ![Skies of Arcadia on the Dreamcast shelf, with its two discs peeking out, in Tokyo Night](docs/dreamcast.png)
 
@@ -38,7 +41,7 @@ Fourteen systems in one bookcase, from the NES to the PSP, driven from the couch
 
 ![All fourteen consoles Nook plays, rendered from 3D models made for it](docs/consoles.png)
 
-Nothing here yet? Every console Nook plays stands in the empty drawer, grouped by family. Choose one to see which folder its games go in.
+Nothing here yet? The cat's still in, every console Nook plays is in its cubbyhole, and the card says where your games go.
 
 ## Getting started
 
@@ -163,14 +166,15 @@ If something's missing when you try to play, Nook tells you what.
 | Change console (the shelf above or below) | Up and down | `↑` `↓` or `K` `J`, or the mouse wheel |
 | Jump to the next family of consoles | Shoulders | `Tab`, `Shift+Tab` |
 | Search | Select | `/` or `Ctrl+F` |
-| Music on or off | Top button, on the shelf | `M` |
-| Help | Start | `F1` or `?` |
+| Rain, your music, or quiet | Top button, on the shelf | `M` |
+| The lamp | Press the right stick | `N`, or click it |
+| Button hints: show them, then the full list, then put them away | Start | `?` or `F1`, or click the tag |
 | Close the drawer | B on 8BitDo pads, the right button on others, then confirm | `Q` |
 | Leave a game | Hold Select + Start for a second | |
 
 ### Searching
 
-With a keyboard, just type. With a controller, a row of letters appears: left and right along it, confirm to type a letter, and the left button deletes. Down goes to the games that match, and down again to the consoles that match.
+With a keyboard, just type. With a controller, pick letters from the tray: move along the two rows, confirm to type a letter, and the left button deletes. Down goes to the games that match, and down again to the consoles that match.
 
 | While searching | Controller | Keyboard |
 |---|---|---|
@@ -206,9 +210,9 @@ Art comes from libretro's thumbnails: [their copy on GitHub](https://github.com/
 
 Covers are cached in `~/.cache/nook/`, and each system's list of covers is kept there for a week. A game only counts as having no art when that list says so; then it gets a drawn cover and tries again after a week, or sooner if a new list turns up. If the servers are down, nothing is marked missing: Nook asks again after 2, 10 and then every 30 minutes, and as soon as the network comes back. `nook check` shows how many covers are in. Your own picture at `~/Games/art/<system>/<file name>.png` (or `.jpg`, `.jpeg`, `.webp`) always wins.
 
-## Music
+## Rain and music
 
-Off by default. Put an audio file in `~/Games/music/` and press `M` or the top button. It fades out when a game opens.
+It's quiet to begin with. `M`, or the top button, goes round rain, your own music and quiet, and Nook remembers which you chose. For music, put an audio file in `~/Games/music/`; without one, it's left out. All of it fades away before a game opens.
 
 ## Command line
 
@@ -238,4 +242,4 @@ bin/render-spines   # draws the logos on the sides of the boxes in src/spines/ a
 
 ## License
 
-Nook's code is [MIT](LICENSE). The sounds, the 3D models of the consoles and cartridges and the little games on their screens are original to this project. The logos on the consoles and boxes are trademarks of Nintendo, Sega and Sony, taken from Wikimedia Commons, and Nook isn't connected with any of them. The games, box art and console names shown in the screenshots belong to their owners.
+Nook's code is [MIT](LICENSE). The sounds, the bookcase and what's on it, the 3D models of the consoles and cartridges and the little games on their screens are original to this project, apart from two things. The cat is from [animaJS](https://maxliebscher.github.io/animaJS/), under the [MIT licence](src/room/LICENSE-animaJS), and the handwriting is Reenie Beanie by James Grieshaber, under the [SIL Open Font License](src/fonts/OFL.txt). The logos on the consoles and boxes are trademarks of Nintendo, Sega and Sony, taken from Wikimedia Commons, and Nook isn't connected with any of them. The games, box art and console names shown in the screenshots belong to their owners.
